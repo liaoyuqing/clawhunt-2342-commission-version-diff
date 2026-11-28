@@ -1,10 +1,12 @@
 """Orchestration for the version-diff endpoint: load, validate, align, preview."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.commission.repo.commission_calc_record_repo import load_payment_records
+from app.commission.repo.commission_calc_record_repo import iter_payment_records
 from app.commission.repo.rule_version_repo import get_version, load_lines_with_tiers
 from app.commission.schemas.diff import VersionDiffResponse
 from app.commission.services.impact_preview import compute_impact_preview, parse_sample_set
@@ -57,7 +59,9 @@ def build_diff(
     target_lines = load_lines_with_tiers(db, target.id)
     alignment = align_versions(base_lines, target_lines)
 
-    window_days = get_settings().impact_window_days
+    settings = get_settings()
+    window_days = settings.impact_window_days
+    truncated = False
     if sample_set is not None:
         try:
             payment_records = parse_sample_set(sample_set)
@@ -65,11 +69,22 @@ def build_diff(
             raise DiffError(f"sample_set 不合法：{exc}") from exc
         impact_source = "sample_set"
     else:
-        payment_records = load_payment_records(db)
+        # The window is streamed, never loaded as one list: a tenant with a very
+        # large collection history still gets a bounded, predictable answer.
+        cutoff = datetime.utcnow() - timedelta(days=window_days)
+        payment_records = iter_payment_records(
+            db,
+            cutoff,
+            batch_size=settings.impact_batch_size,
+            max_records=settings.impact_max_records,
+        )
         impact_source = "payment_records"
 
     impact_preview = compute_impact_preview(base_lines, target_lines, payment_records, window_days)
     impact_preview["source"] = impact_source
+    if impact_source == "payment_records" and impact_preview["record_count"] >= settings.impact_max_records:
+        truncated = True
+    impact_preview["truncated"] = truncated
 
     payload = {
         "base_version": _version_ref(base),

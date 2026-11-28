@@ -14,8 +14,9 @@
 
 - Python 3.11+（本机实测 3.11.9）
 - 后端框架：FastAPI + Uvicorn；ORM：SQLAlchemy 2；数据校验：Pydantic 2；迁移：Alembic
-- 数据库：PostgreSQL 16（目标环境）；本地演示与测试使用 SQLite，无需外部服务
+- 数据库：**PostgreSQL 16（目标环境，已实测）**。默认测试跑内存 SQLite 以便零依赖；设置环境变量 `TEST_DATABASE_URL` 后同一套用例直接跑在 PostgreSQL 上，方言差异（严格类型、字符串长度、服务端游标）不会被掩盖。两种方言的实测结果见 `reports/postgres-check.txt`。
 - 测试：pytest + httpx（FastAPI TestClient）
+- 一次性 PostgreSQL 校验脚本：`python -m pip install -r requirements-pg.txt` 之后运行 `python scripts/pg_check.py`（本机拉起一个嵌入式 PostgreSQL 16 实例，跑迁移与全量用例后清理，不联网、不依赖已安装的数据库服务；应用本身只需要 `requirements.txt`）
 - 不引入任何向境外发送数据的第三方 SDK；无外部网络依赖
 
 安装依赖（逐条命令与预期输出）：
@@ -43,7 +44,9 @@ copy .env.example .env
 python -m alembic upgrade head
 ```
 
-预期输出末行为 `Running upgrade  -> <rev>, initial schema`，退出码 0。该迁移会建出 6 张业务表：`commission_rule_table`、`commission_rule_version`、`commission_rule_line`、`commission_rule_tier`、`commission_payment_record`、`comm_calc_record`。证据：`reports/alembic-check.txt`。
+预期输出末行为 `Running upgrade  -> <rev>, initial schema`，退出码 0。该迁移会建出 6 张业务表：`commission_rule_table`、`commission_rule_version`、`commission_rule_line`、`commission_rule_tier`、`commission_payment_record`、`comm_calc_record`。证据：`reports/alembic-check.txt`（SQLite）、`reports/postgres-check.txt`（PostgreSQL 16，`Context impl PostgresqlImpl`、`Will assume transactional DDL`）。
+
+在 PostgreSQL 上验证整套行为（含迁移与全量用例）：`python scripts/pg_check.py`，预期末行为 `20 passed` 且 `### exit_code=0`（PostgreSQL 16.2 实测）。
 
 ### 1.4 运行服务
 
@@ -91,13 +94,13 @@ bash scripts/smoke.sh          # 起真实 uvicorn + curl 端到端冒烟，写 
 1. 用 `tests/helpers.py` 构造同一规则表的两个版本：base 的 `ITEM-A` 第二档 `rate_bp` 为 500，target 的 `ITEM-A` 第二档 `rate_bp` 为 700，其余字段一致。
 2. 执行：`python -m pytest tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after -v`
 3. 应看到：用例 PASSED；断言 changed 中恰有一条 `item_code=ITEM-A`，其 `changes` 唯一一项的 `field` 为规则表列名 `rate_bp`（不是数组下标写法），并同时给出 `section=tier`、`tier_index=2`、`path=tiers[2].rate_bp` 指明是哪一档；`before=500`、`after=700`、`before_display=5.00%`、`after_display=7.00%`。
-4. 证据：`reports/ac1-diff.txt`（6 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言）。
+4. 证据：`reports/ac1-diff.txt`（7 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言，以及「只改顺序也进 priority_changed、字段改动与顺序改动同时发生时两个桶都出现」的用例）。
 
 ### AC2 impact_preview 执行前后 comm_calc_record 行数不变
 
 1. 在同一数据库中预先写入一条 `comm_calc_record`，并准备 90 天内的回款记录。
 2. 执行：`python -m pytest tests/test_impact_preview.py tests/test_sample_set.py -v`
-3. 应看到：9 passed；`test_impact_preview_does_not_write_records` 断言接口调用前后 `count_comm_calc_records` 均为 1；`test_sample_set_never_writes_calc_records` 对 POST 样例集路径再做一次同样断言；同组另断言受影响业务员数/合同数与手工计算一致、只取最近 90 天记录，以及 `sample_set` 只接受 6 个虚构交易字段（`contract_id`/`staff_id`/`amount_fen`/`paid_at`/`channel`/`member_level`），携带 `customer_name`、`phone`、`email`、`id_card` 等个人信息字段一律 422。
+3. 应看到：10 passed；`test_impact_preview_does_not_write_records` 断言接口调用前后 `count_comm_calc_records` 均为 1；`test_sample_set_never_writes_calc_records` 对 POST 样例集路径再做一次同样断言；`test_payment_window_is_streamed_and_capped` 断言窗口按批读取并在硬上限处停止、窗口外记录不进批次；同组另断言受影响业务员数/合同数与手工计算一致、只取最近 90 天记录，以及 `sample_set` 只接受 6 个虚构交易字段（`contract_id`/`staff_id`/`amount_fen`/`paid_at`/`channel`/`member_level`），携带 `customer_name`、`phone`、`email`、`id_card` 等个人信息字段一律 422。
 4. 真机复核：`bash scripts/smoke.sh` 打印 `row_count_before: 1` 与 `row_count_after: 1`。
 5. 证据：`reports/ac2-impact.txt`、`reports/live-smoke.txt`。
 
@@ -122,12 +125,12 @@ bash scripts/smoke.sh
 
 - Python 3.11.9；pytest 9.2.0；FastAPI 0.136.1；SQLAlchemy 2.0.49；Pydantic 2.14.4；Alembic 1.18.4
 - 测试文件数：5（`tests/test_version_diff.py`、`tests/test_impact_preview.py`、`tests/test_sample_set.py`、`tests/test_diff_validation.py`、`tests/test_amount_format.py`）
-- 测试用例数：18（3 + 3 + 6 + 3 + 3）
-- 全量测试结果：`18 passed, 1 warning`，退出码 0（`reports/pytest-commission-diff.txt`）
-- 按验收标准分组：AC1 组 `6 passed`；AC2 组 `9 passed`；AC3 组 `3 passed`
-- 证据文件行数：`reports/ac1-diff.txt` 33 行、`reports/ac2-impact.txt` 36 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 45 行、`reports/live-smoke.txt` 28 行、`reports/alembic-check.txt` 25 行
-- 迁移：`alembic upgrade head` 建出 6 张业务表 + `alembic_version`，退出码 0
-- 源码规模：`app/` 917 行 + `tests/` 500 行 = 1417 行 Python
+- 测试用例数：20（4 + 4 + 6 + 3 + 3）
+- 全量测试结果：SQLite `20 passed, 1 warning`、PostgreSQL 16.2 `20 passed`（同一套用例，由 pg_check 现场跑），两者退出码均 0（`reports/pytest-commission-diff.txt`、`reports/postgres-check.txt`）
+- 按验收标准分组：AC1 组 `7 passed`；AC2 组 `10 passed`；AC3 组 `3 passed`
+- 证据文件行数：`reports/ac1-diff.txt` 34 行、`reports/ac2-impact.txt` 37 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 47 行、`reports/postgres-check.txt` 45 行、`reports/live-smoke.txt` 28 行、`reports/alembic-check.txt` 25 行
+- 迁移：`alembic upgrade head` 在 SQLite 与 PostgreSQL 16.2 上各建出 6 张业务表 + `alembic_version`，退出码均 0
+- 源码规模：`app/` 973 行 + `tests/` 585 行 = 1558 行 Python
 
 ## 四、对接点（与其他工单 / 数据表的衔接）
 
@@ -157,6 +160,8 @@ tests/                          5 个测试文件 + 构造数据助手 + 夹具
 reports/                        验收证据与 pytest 原始输出
 scripts/make_reports.sh         一键重跑测试并重写证据
 scripts/smoke.sh                真实 uvicorn + curl 端到端冒烟
+scripts/pg_check.py             拉起嵌入式 PostgreSQL 16，跑迁移+全量用例，写 reports/postgres-check.txt
+scripts/secret_scan.py          密钥模式扫描（工作树 + 历史）
 migrations/                     Alembic 迁移（initial schema）
 README.md / openapi.yaml / requirements.txt / pytest.ini / alembic.ini / .env.example
 seed_demo.py                    演示数据灌入脚本（虚构数据）
@@ -166,8 +171,8 @@ seed_demo.py                    演示数据灌入脚本（虚构数据）
 
 | 买方验收标准 | 实现位置 | 验证 |
 | --- | --- | --- |
-| 修改一条规则行第二档 rate_bp 后，changed 中精确列出该字段的前后值 | `rule_matcher.compare_line` 以列名 `rate_bp` 生成 before/after，并用 `tier_index`/`path` 指明是第 2 档 | `tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after` |
-| impact_preview 执行前后 comm_calc_record 行数不变 | `impact_preview.compute_impact_preview` 仅内存计算，不写库 | `tests/test_impact_preview.py::test_impact_preview_does_not_write_records`、`tests/test_sample_set.py::test_sample_set_never_writes_calc_records` |
+| 修改一条规则行第二档 rate_bp 后，changed 中精确列出该字段的前后值 | `rule_matcher.compare_line` 以列名 `rate_bp` 生成 before/after，并用 `tier_index`/`path` 指明是第 2 档；`align_versions` 把 priority 变化单独送进 `priority_changed`，只改顺序的行不会被误判为值变化，值变化与顺序变化同时发生时两个桶都出现 | `tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after`、`::test_priority_change_is_reported_even_when_a_field_also_changes` |
+| impact_preview 执行前后 comm_calc_record 行数不变 | `impact_preview.compute_impact_preview` 仅内存计算，不写库；回款窗口经 `iter_payment_records` 分批流式读取并在硬上限处截断，不整表读入内存 | `tests/test_impact_preview.py::test_impact_preview_does_not_write_records`、`::test_payment_window_is_streamed_and_capped`、`tests/test_sample_set.py::test_sample_set_never_writes_calc_records` |
 | 不同规则表的版本对比返回 422 | `diff_service.build_diff` 校验 `rule_table_id` 一致，否则抛 422 | `tests/test_diff_validation.py::test_different_rule_tables_return_422` |
 
 ## 七、运行测试
@@ -176,7 +181,7 @@ seed_demo.py                    演示数据灌入脚本（虚构数据）
 python -m pytest -v
 ```
 
-预期：`18 passed`，退出码 0。
+预期：`20 passed`，退出码 0。PostgreSQL 上：`TEST_DATABASE_URL=<pg 地址> python -m pytest tests -q` 同样全绿（`python scripts/pg_check.py` 一条命令即可现场复现）。
 
 ## 八、数据与保密
 

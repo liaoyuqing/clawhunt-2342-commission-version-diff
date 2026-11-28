@@ -1,0 +1,5 @@
+# Optional: only needed for scripts/pg_check.py, which starts a local embedded
+# PostgreSQL 16 instance to prove the migration and the whole suite also pass on
+# the target dialect. The application itself only needs requirements.txt.
+-r requirements.txt
+pgserver>=0.1.4

@@ -35,6 +35,8 @@ scripts/compare_ac.py
 scripts/create_repo_retry.py
 scripts/fetch_problem.py
 scripts/precheck_retry.py
+scripts/_pgtest.py
+logs/
 scripts/publish_repo.py
 scripts/push_via_api.py
 scripts/selfcheck_text.py

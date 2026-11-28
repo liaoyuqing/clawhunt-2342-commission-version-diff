@@ -1,0 +1,45 @@
+### PostgreSQL verification
+### generated: 2026-11-28T06:40:33Z
+### server: PostgreSQL 16.2 on x86_64-pc-mingw64, compiled by gcc.exe (x86_64-posix-seh-rev2, Built by MinGW-W64 project) 12.2.0, 64-bit
+### uri: postgresql://postgres:@127.0.0.1:57962/postgres
+
+### command: DATABASE_URL=<pg> python -m alembic upgrade head
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> e57b4d56d2da, initial schema
+### exit_code=0
+
+### command: DATABASE_URL=<pg> python -m alembic current
+e57b4d56d2da (head)
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+
+### tables created
+You are now connected to database "commission_pg_check" as user "postgres".
+         tablename         
+---------------------------
+ alembic_version
+ comm_calc_record
+ commission_payment_record
+ commission_rule_line
+ commission_rule_table
+ commission_rule_tier
+ commission_rule_version
+(7 rows)
+
+### command: TEST_DATABASE_URL=<pg> python -m pytest tests -q
+....................                                                     [100%]
+============================== warnings summary ===============================
+D:\ai\ComfyUI-aki-v1.7\python\Lib\site-packages\starlette\testclient.py:45
+  D:\ai\ComfyUI-aki-v1.7\python\Lib\site-packages\starlette\testclient.py:45: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+20 passed, 1 warning in 2.11s
+C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+### exit_code=0
+
+### elapsed_seconds=9.7

@@ -1,5 +1,14 @@
-"""Shared pytest fixtures: an isolated in-memory SQLite database per test."""
+"""Shared pytest fixtures: an isolated database per test.
+
+By default the suite runs on an in-memory SQLite database so it needs no
+external service. Set TEST_DATABASE_URL (for example a PostgreSQL URL) and the
+very same tests run against that server instead, so dialect-specific behaviour
+(strict typing, UUID and string length checks, real server cursors) is exercised
+rather than masked.
+"""
 from __future__ import annotations
+
+import os
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,15 +19,25 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base, get_db
 from app.main import app
 
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "").strip()
 
-@pytest.fixture()
-def db_engine():
-    engine = create_engine(
+
+def _make_engine():
+    if TEST_DATABASE_URL:
+        # A real server: one engine for the session, schema rebuilt per test.
+        return create_engine(TEST_DATABASE_URL, future=True)
+    return create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
         future=True,
     )
+
+
+@pytest.fixture()
+def db_engine():
+    engine = _make_engine()
+    Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     yield engine
     Base.metadata.drop_all(engine)

@@ -80,6 +80,9 @@ class PriorityChangedLine(BaseModel):
 class ImpactPreview(BaseModel):
     window_days: int
     source: str = "payment_records"
+    # True when the window hit the record ceiling, so the caller knows the
+    # preview covers only the first N records of the window rather than all.
+    truncated: bool = False
     record_count: int
     base_total_fen: int
     target_total_fen: int

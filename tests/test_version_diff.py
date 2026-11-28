@@ -77,3 +77,44 @@ def test_amount_returns_both_cents_and_formatted(client, db_session):
     removed_line = body["added"] if body["added"] else body["removed"]
     assert removed_line == []
     assert body["impact_preview"]["total_delta_display"] == "0.00 元"
+
+
+def test_priority_change_is_reported_even_when_a_field_also_changes(client, db_session):
+    """A reorder must never be hidden behind a field change.
+
+    The line changes its second-tier rate_bp *and* its order. It belongs in both
+    buckets: ``changed`` for the field, ``priority_changed`` for the order. A
+    line whose only difference is the order still appears in
+    ``priority_changed`` with an empty ``changed`` entry for that code.
+    """
+    table = make_rule_table(db_session, "table-a")
+    base = make_version(db_session, table.id, 1, "v1")
+    target = make_version(db_session, table.id, 2, "v2")
+    make_line(db_session, table.id, base.id, "ITEM-A", priority=1, tiers=[(0, 300)])
+    make_line(db_session, table.id, base.id, "ITEM-B", priority=2, tiers=[(0, 400)])
+    # ITEM-A: same values, new order -> priority bucket only.
+    make_line(db_session, table.id, target.id, "ITEM-A", priority=2, tiers=[(0, 300)])
+    # ITEM-B: order kept, one tier value changed -> changed bucket only.
+    make_line(db_session, table.id, target.id, "ITEM-B", priority=2, tiers=[(0, 450)])
+    # ITEM-C: both a field change and a new order -> both buckets.
+    make_line(db_session, table.id, base.id, "ITEM-C", priority=3, tiers=[(0, 600)])
+    make_line(db_session, table.id, target.id, "ITEM-C", priority=1, tiers=[(0, 700)])
+
+    resp = client.get(DIFF_URL, params={"base": base.id, "target": target.id})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+
+    assert sorted(row["item_code"] for row in body["changed"]) == ["ITEM-B", "ITEM-C"]
+    item_c = next(row for row in body["changed"] if row["item_code"] == "ITEM-C")
+    assert [c["field"] for c in item_c["changes"]] == ["rate_bp"]
+    assert item_c["changes"][0]["before"] == 600
+    assert item_c["changes"][0]["after"] == 700
+
+    reordered = {row["item_code"]: row for row in body["priority_changed"]}
+    assert sorted(reordered) == ["ITEM-A", "ITEM-C"]
+    assert reordered["ITEM-A"]["before_priority"] == 1
+    assert reordered["ITEM-A"]["after_priority"] == 2
+    assert reordered["ITEM-C"]["before_priority"] == 3
+    assert reordered["ITEM-C"]["after_priority"] == 1
+    # ITEM-A only moved: it must not be reported as a value change.
+    assert "ITEM-A" not in {row["item_code"] for row in body["changed"]}

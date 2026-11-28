@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://postgres:<password>@localhost:5432/commission_demo"
     redis_url: str = "redis://localhost:6379/0"
     impact_window_days: int = 90
+    # impact_preview streams the window in batches and stops at a hard ceiling, so
+    # a large collection history can never turn a preview into an OOM.
+    impact_batch_size: int = 1000
+    impact_max_records: int = 50000
 
 
 @lru_cache

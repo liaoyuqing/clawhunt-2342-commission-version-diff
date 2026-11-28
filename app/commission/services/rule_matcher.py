@@ -62,7 +62,12 @@ def build_line_payload(line: Any, tiers: Iterable[Any]) -> dict:
     }
 
 
-def compare_line(base_line: Any, base_tiers: Iterable[Any], target_line: Any, target_tiers: Iterable[Any]) -> list[dict]:
+def compare_line(
+    base_line: Any,
+    base_tiers: Iterable[Any],
+    target_line: Any,
+    target_tiers: Iterable[Any],
+) -> list[dict]:
     """Field-by-field comparison.
 
     Each change names the rule-table column it belongs to in ``field`` (so the
@@ -149,7 +154,11 @@ def align_versions(base_lines: dict, target_lines: dict) -> dict:
                 "item_name": target_line.item_name,
                 "changes": changes,
             })
-        elif base_line.priority != target_line.priority:
+        # Priority is its own bucket and is decided on its own: a line whose only
+        # difference is its order still shows up here, and a line that changed a
+        # business field *and* its order shows up in both buckets, so the reorder
+        # is never hidden behind the field change.
+        if base_line.priority != target_line.priority:
             priority_changed.append({
                 "item_code": code,
                 "before_priority": base_line.priority,

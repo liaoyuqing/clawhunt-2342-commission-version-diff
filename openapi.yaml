@@ -167,6 +167,10 @@ components:
           type: string
           title: Source
           default: payment_records
+        truncated:
+          type: boolean
+          title: Truncated
+          default: false
         record_count:
           type: integer
           title: Record Count

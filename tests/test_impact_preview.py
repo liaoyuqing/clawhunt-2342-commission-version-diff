@@ -63,3 +63,26 @@ def test_uses_last_90_days_records(client, db_session):
     assert preview["record_count"] == 1
     assert preview["base_total_fen"] == 3000
     assert preview["target_total_fen"] == 5000
+
+def test_payment_window_is_streamed_and_capped(client, db_session):
+    """The preview window is read in batches and stops at a hard ceiling.
+
+    A tenant whose collection history is far larger than expected must not be
+    able to turn a preview into an out-of-memory failure: the iterator stops at
+    max_records, and rows outside the window are never pulled at all.
+    """
+    from datetime import datetime, timedelta
+
+    from app.commission.repo.commission_calc_record_repo import iter_payment_records
+
+    for index in range(5):
+        make_payment(db_session, f"C{index}", f"S{index}", 100000, days_ago=1)
+    make_payment(db_session, "C-OLD", "S-OLD", 100000, days_ago=400)
+
+    cutoff = datetime.utcnow() - timedelta(days=90)
+    streamed = list(iter_payment_records(db_session, cutoff, batch_size=2, max_records=3))
+    assert len(streamed) == 3, "the iterator must stop at max_records"
+    assert all(row.contract_id != "C-OLD" for row in streamed)
+
+    everything = list(iter_payment_records(db_session, cutoff, batch_size=2, max_records=100))
+    assert len(everything) == 5, "rows outside the window stay out of the batch"
