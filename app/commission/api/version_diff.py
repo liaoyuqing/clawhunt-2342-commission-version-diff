@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.commission.api.deps import TenantContext, get_tenant_context
 from app.commission.schemas.diff import VersionDiffRequest, VersionDiffResponse
 from app.commission.services.diff_service import DiffError, build_diff
 
@@ -28,9 +29,12 @@ def versions_diff(
     base: str = Query(..., description="base 版本 id"),
     target: str = Query(..., description="target 版本 id"),
     db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(get_tenant_context),
 ) -> VersionDiffResponse:
     try:
-        payload = build_diff(db, base, target)
+        payload = build_diff(
+            db, base, target, org_id=tenant.org_id, site_id=tenant.site_id
+        )
     except DiffError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     return VersionDiffResponse(**payload)
@@ -45,6 +49,7 @@ def versions_diff(
 def versions_diff_with_sample(
     body: VersionDiffRequest,
     db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(get_tenant_context),
 ) -> VersionDiffResponse:
     """Same comparison, but the caller supplies the fabricated sample set.
 
@@ -55,7 +60,14 @@ def versions_diff_with_sample(
     if body.sample_set is not None:
         sample_set = [row.model_dump() for row in body.sample_set]
     try:
-        payload = build_diff(db, body.base, body.target, sample_set=sample_set)
+        payload = build_diff(
+            db,
+            body.base,
+            body.target,
+            sample_set=sample_set,
+            org_id=tenant.org_id,
+            site_id=tenant.site_id,
+        )
     except DiffError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     return VersionDiffResponse(**payload)

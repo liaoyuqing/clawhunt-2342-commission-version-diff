@@ -47,7 +47,7 @@ python -m alembic upgrade head
 
 预期输出末行为 `Running upgrade  -> <rev>, initial schema`，退出码 0。该迁移会建出 6 张业务表：`commission_rule_table`、`commission_rule_version`、`commission_rule_line`、`commission_rule_tier`、`commission_payment_record`、`comm_calc_record`。证据：`reports/alembic-check.txt`（SQLite）、`reports/postgres-check.txt`（PostgreSQL 16，`Context impl PostgresqlImpl`、`Will assume transactional DDL`）。
 
-在 PostgreSQL 上验证整套行为（含迁移与全量用例）：`python -m pip install -r requirements-pg.txt` 后运行 `python scripts/pg_check.py`，预期末行为 `38 passed` 且 `### exit_code=0`（PostgreSQL 16.2 实测）。
+在 PostgreSQL 上验证整套行为（含迁移与全量用例）：`python -m pip install -r requirements-pg.txt` 后运行 `python scripts/pg_check.py`，预期末行为 `42 passed` 且 `### exit_code=0`（PostgreSQL 16.2 实测）。
 
 ### 1.4 运行服务
 
@@ -103,8 +103,8 @@ bash scripts/smoke.sh          # 起真实 uvicorn + curl 端到端冒烟，写 
 ### AC2 impact_preview 执行前后 comm_calc_record 行数不变
 
 1. 在同一数据库中预先写入一条 `comm_calc_record`，并准备 90 天内的回款记录。
-2. 执行：`python -m pytest tests/test_impact_preview.py tests/test_sample_set.py -v`
-3. 应看到：25 passed；`test_impact_preview_does_not_write_records` 断言接口调用前后 `count_comm_calc_records` 均为 1；`test_sample_set_never_writes_calc_records` 对 POST 样例集路径再做一次同样断言；`test_payment_window_is_streamed_and_capped` 断言窗口按批读取、在硬上限处停止、窗口外记录不进批次，且只读取本 org 的记录；同组另断言受影响业务员数/合同数与手工计算一致、只取最近 90 天记录，以及 `sample_set` 只接受 4 个值字段（`amount_fen`/`paid_at`/`channel`/`member_level`），携带 `contract_id`/`staff_id` 标识字段或 `customer_name`/`phone`/`email`/`id_card` 等个人信息字段一律 422，超过 500 行也 422。
+2. 执行：`python -m pytest tests/test_impact_preview.py tests/test_sample_set.py tests/test_tenant_isolation.py -v`
+3. 应看到：29 passed；`test_impact_preview_does_not_write_records` 断言接口调用前后 `count_comm_calc_records` 均为 1；`test_sample_set_never_writes_calc_records` 对 POST 样例集路径再做一次同样断言；`test_payment_window_is_streamed_and_capped` 断言窗口按批读取、在硬上限处停止、窗口外记录不进批次，且只读取本 org 的记录；同组另断言受影响业务员数/合同数与手工计算一致、只取最近 90 天记录，以及 `sample_set` 只接受 4 个值字段（`amount_fen`/`paid_at`/`channel`/`member_level`），携带 `contract_id`/`staff_id` 标识字段或 `customer_name`/`phone`/`email`/`id_card` 等个人信息字段一律 422，超过 500 行也 422；`tests/test_tenant_isolation.py` 另断言缺 `X-Org-Id` 一律 400、别家 org 的版本 id 无法解析（422）、别家 org 的回款记录不进预览。
 4. 真机复核：`bash scripts/smoke.sh` 打印 `row_count_before: 1` 与 `row_count_after: 1`。
 5. 证据：`reports/ac2-impact.txt`、`reports/live-smoke.txt`。
 
@@ -129,12 +129,12 @@ bash scripts/smoke.sh
 
 - Python 3.11.9；pytest 9.2.0；FastAPI 0.136.1；SQLAlchemy 2.0.49；Pydantic 2.14.4；Alembic 1.18.4
 - 测试文件数：5（`tests/test_version_diff.py`、`tests/test_impact_preview.py`、`tests/test_sample_set.py`、`tests/test_diff_validation.py`、`tests/test_amount_format.py`）
-- 测试用例数：38（7 + 3 + 8 + 17 + 3）
-- 全量测试结果：SQLite `38 passed, 1 warning`、PostgreSQL 16.2 `38 passed`（同一套用例，由 pg_check 现场跑），两者退出码均 0（`reports/pytest-commission-diff.txt`、`reports/postgres-check.txt`）
-- 按验收标准分组：AC1 组 `10 passed`；AC2 组 `25 passed`；AC3 组 `3 passed`
+- 测试用例数：42（7 + 3 + 8 + 17 + 4 + 3）
+- 全量测试结果：SQLite `42 passed, 1 warning`、PostgreSQL 16.2 `42 passed`（同一套用例，由 pg_check 现场跑），两者退出码均 0（`reports/pytest-commission-diff.txt`、`reports/postgres-check.txt`）
+- 按验收标准分组：AC1 组 `10 passed`；AC2 组 `29 passed`；AC3 组 `3 passed`
 - 证据文件行数：`reports/ac1-diff.txt` 37 行、`reports/ac2-impact.txt` 40 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 53 行、`reports/postgres-check.txt` 45 行、`reports/live-smoke.txt` 34 行、`reports/alembic-check.txt` 25 行
 - 迁移：`alembic upgrade head` 在 SQLite 与 PostgreSQL 16.2 上各建出 6 张业务表 + `alembic_version`，退出码均 0
-- 源码规模：`app/` 1170 行 + `tests/` 909 行 = 2079 行 Python
+- 源码规模：`app/` 1253 行 + `tests/` 991 行 = 2244 行 Python
 
 ## 四、对接点（与其他工单 / 数据表的衔接）
 
@@ -185,7 +185,7 @@ seed_demo.py                    演示数据灌入脚本（虚构数据）
 python -m pytest -v
 ```
 
-预期：`38 passed`，退出码 0。PostgreSQL 上：`TEST_DATABASE_URL=<pg 地址> python -m pytest tests -q` 同样全绿（`python scripts/pg_check.py` 一条命令即可现场复现，需先 `pip install -r requirements-pg.txt`）。
+预期：`42 passed`，退出码 0。PostgreSQL 上：`TEST_DATABASE_URL=<pg 地址> python -m pytest tests -q` 同样全绿（`python scripts/pg_check.py` 一条命令即可现场复现，需先 `pip install -r requirements-pg.txt`）。
 
 ## 八、数据与保密
 

@@ -37,18 +37,32 @@ def build_diff(
     base_id: str,
     target_id: str,
     sample_set: list[dict] | None = None,
+    org_id: str | None = None,
+    site_id: str | None = None,
 ) -> dict:
     """Build the four diff buckets plus the read-only impact preview.
 
     ``sample_set`` replaces the last-N-day payment records with a caller-supplied
     fabricated data set. Either way the preview runs purely in memory.
+
+    ``org_id`` / ``site_id`` come from the authenticated admin context and are
+    pushed down into every query: both versions are looked up inside that tenant
+    only, the two versions must belong to the same organisation, and the payment
+    window is filtered by the same org (and site, when present). A caller can
+    therefore never read another organisation rule table or collection, even
+    with a known uuid.
     """
-    base = get_version(db, base_id)
+    base = get_version(db, base_id, org_id=org_id, site_id=site_id)
     if base is None:
-        raise DiffError(f"base 版本不存在: {base_id}")
-    target = get_version(db, target_id)
+        raise DiffError(f"base 版本不存在或不属于当前租户: {base_id}")
+    target = get_version(db, target_id, org_id=org_id, site_id=site_id)
     if target is None:
-        raise DiffError(f"target 版本不存在: {target_id}")
+        raise DiffError(f"target 版本不存在或不属于当前租户: {target_id}")
+
+    if base.org_id != target.org_id:
+        raise DiffError(
+            f"base 与 target 必须属于同一租户: base={base.org_id} target={target.org_id}",
+        )
 
     if base.rule_table_id != target.rule_table_id:
         raise DiffError(

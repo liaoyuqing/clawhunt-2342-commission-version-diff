@@ -27,6 +27,10 @@ BASE=$(python -c "import json;print(json.load(open('demo-ids.json'))['base_versi
 TARGET=$(python -c "import json;print(json.load(open('demo-ids.json'))['target_version_id'])")
 OTHER=$(python -c "import json;print(json.load(open('demo-ids.json'))['other_table_version_id'])")
 URL="http://127.0.0.1:$PORT/api/admin/commission/versions/diff"
+# Every request runs as one fabricated tenant, exactly as a logged-in admin would.
+ORG_HEADER="X-Org-Id: org-demo"
+SITE_HEADER="X-Site-Id: site-demo"
+AUTH=(-H "$ORG_HEADER" -H "$SITE_HEADER")
 
 python - "$BASE" "$TARGET" > smoke-post.json <<'PY'
 import json, sys
@@ -53,20 +57,20 @@ PY
   echo -n "HTTP:"; curl -s -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:$PORT/health"
   echo
   echo "--- AC1 + AC2: GET diff base->target (changed lists tiers[tier_index=2].rate_bp before/after; impact_preview) ---"
-  curl -s "$URL?base=$BASE&target=$TARGET"; echo
-  echo -n "HTTP:"; curl -s -o /dev/null -w "%{http_code}\n" "$URL?base=$BASE&target=$TARGET"
+  curl -s "${AUTH[@]}" "$URL?base=$BASE&target=$TARGET"; echo
+  echo -n "HTTP:"; curl -s "${AUTH[@]}" -o /dev/null -w "%{http_code}\n" "$URL?base=$BASE&target=$TARGET"
   echo
   echo "--- AC2: POST diff with a request-supplied fabricated sample_set ---"
-  curl -s -X POST "$URL" -H "Content-Type: application/json" -d @smoke-post.json; echo
-  echo -n "HTTP:"; curl -s -o /dev/null -w "%{http_code}\n" -X POST "$URL" -H "Content-Type: application/json" -d @smoke-post.json
+  curl -s "${AUTH[@]}" -X POST "$URL" -H "Content-Type: application/json" -d @smoke-post.json; echo
+  echo -n "HTTP:"; curl -s "${AUTH[@]}" -o /dev/null -w "%{http_code}\n" -X POST "$URL" -H "Content-Type: application/json" -d @smoke-post.json
   echo
   echo "--- AC3: cross rule-table -> 422 (detail carries both rule_table ids) ---"
-  curl -s "$URL?base=$BASE&target=$OTHER"; echo
-  echo -n "HTTP:"; curl -s -o /dev/null -w "%{http_code}\n" "$URL?base=$BASE&target=$OTHER"
+  curl -s "${AUTH[@]}" "$URL?base=$BASE&target=$OTHER"; echo
+  echo -n "HTTP:"; curl -s "${AUTH[@]}" -o /dev/null -w "%{http_code}\n" "$URL?base=$BASE&target=$OTHER"
   echo
   echo "--- AC3: missing target -> 422 ---"
-  curl -s "$URL?base=$BASE"; echo
-  echo -n "HTTP:"; curl -s -o /dev/null -w "%{http_code}\n" "$URL?base=$BASE"
+  curl -s "${AUTH[@]}" "$URL?base=$BASE"; echo
+  echo -n "HTTP:"; curl -s "${AUTH[@]}" -o /dev/null -w "%{http_code}\n" "$URL?base=$BASE"
   echo
   echo "--- AC1: changed exposes the column name rate_bp as a top-level key with before/after ---"
   python - <<'PY'
@@ -92,8 +96,8 @@ e = create_engine(os.environ["DATABASE_URL"])
 with e.connect() as c:
     print("row_count_before:", c.execute(text("select count(*) from comm_calc_record")).scalar_one())
 PY
-  curl -s -o /dev/null "$URL?base=$BASE&target=$TARGET"
-  curl -s -o /dev/null -X POST "$URL" -H "Content-Type: application/json" -d @smoke-post.json
+  curl -s "${AUTH[@]}" -o /dev/null "$URL?base=$BASE&target=$TARGET"
+  curl -s "${AUTH[@]}" -o /dev/null -X POST "$URL" -H "Content-Type: application/json" -d @smoke-post.json
   python - <<'PY'
 import os
 from sqlalchemy import create_engine, text

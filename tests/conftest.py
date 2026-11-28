@@ -18,6 +18,11 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
+from tests.helpers import ORG, SITE
+
+# Every commission endpoint is tenant-scoped; the tests run as one fabricated
+# organisation and send the same two headers a logged-in admin would carry.
+TENANT_HEADERS = {"X-Org-Id": ORG, "X-Site-Id": SITE}
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "").strip()
 
@@ -58,6 +63,6 @@ def client(db_session):
         yield db_session
 
     app.dependency_overrides[get_db] = _override_get_db
-    with TestClient(app) as test_client:
+    with TestClient(app, headers=TENANT_HEADERS) as test_client:
         yield test_client
     app.dependency_overrides.clear()
