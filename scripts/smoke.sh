@@ -11,6 +11,8 @@ OUT="reports/live-smoke.txt"
 rm -f "$DB_FILE" smoke-post.json
 
 export DATABASE_URL="sqlite:///./$DB_FILE"
+# Signing key for the fabricated admin tokens; env-only, throwaway value.
+export AUTH_TOKEN_SECRET="smoke-only-secret"
 python seed_demo.py > reports/seed-demo.txt 2>&1
 SEED_CODE=$?
 

@@ -127,3 +127,18 @@ def test_sample_set_request_is_also_tenant_scoped(client, db_session):
         headers=auth_headers(org_id="org-other"),
     )
     assert resp.status_code == 422, resp.text
+
+
+def test_missing_server_secret_refuses_to_verify(client, db_session, monkeypatch):
+    """With no AUTH_TOKEN_SECRET configured the endpoint refuses (500), never
+    falling back to a secret baked into the source tree."""
+    from app.core.config import Settings, get_settings
+
+    _, base, target = _two_versions(db_session)
+    monkeypatch.setattr(
+        "app.commission.api.deps.get_settings",
+        lambda: Settings(auth_token_secret=""),
+    )
+    resp = client.get(DIFF_URL, params=_params(base, target))
+    assert resp.status_code == 500, resp.text
+    assert "AUTH_TOKEN_SECRET" in resp.text

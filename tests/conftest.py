@@ -25,6 +25,11 @@ from tests.helpers import ACTOR, ORG, SITE
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "").strip()
 
+# The signing key is env-only with no default (see app/core/config.py), so the
+# suite sets a throwaway value before the settings singleton is first read.
+os.environ.setdefault("AUTH_TOKEN_SECRET", "test-only-secret")
+get_settings.cache_clear()
+
 
 def auth_headers(org_id: str = ORG, site_id: str | None = SITE, subject: str = ACTOR,
                  secret: str | None = None, exp: float | None = None) -> dict:

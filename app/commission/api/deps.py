@@ -113,8 +113,16 @@ def get_tenant_context(
     scheme, _, token = header.partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         raise HTTPException(status_code=401, detail="Authorization 头必须形如 Bearer <token>")
+    secret = get_settings().auth_token_secret
+    if not secret:
+        # No key configured: refuse rather than verify against an empty or
+        # hardcoded secret. This is a deployment error, not a client error.
+        raise HTTPException(
+            status_code=500,
+            detail="服务端未配置 AUTH_TOKEN_SECRET，拒绝校验 token",
+        )
     try:
-        payload = decode_token(token.strip(), get_settings().auth_token_secret)
+        payload = decode_token(token.strip(), secret)
     except ValueError as exc:
         raise HTTPException(status_code=401, detail=f"token 校验失败：{exc}") from exc
 
