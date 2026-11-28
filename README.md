@@ -17,8 +17,8 @@
 - 后端框架：FastAPI + Uvicorn；ORM：SQLAlchemy 2；数据校验：Pydantic 2；迁移：Alembic
 - 数据库：**PostgreSQL 16（目标环境，已实测）**。默认测试跑内存 SQLite 以便零依赖；设置环境变量 `TEST_DATABASE_URL` 后同一套用例直接跑在 PostgreSQL 上，方言差异（严格类型、字符串长度、服务端游标）不会被掩盖。两种方言的实测结果见 `reports/postgres-check.txt`。
 - 测试：pytest + httpx（FastAPI TestClient）
-- 一次性 PostgreSQL 校验脚本：`python -m pip install -r requirements-pg.txt` 之后运行 `python scripts/pg_check.py`（本机拉起一个嵌入式 PostgreSQL 16 实例，跑迁移与全量用例后清理，不联网、不依赖已安装的数据库服务；应用本身只需要 `requirements.txt`）
-- 不引入任何向境外发送数据的第三方 SDK；无外部网络依赖。唯一的额外依赖 `pgserver` 仅用于测试：它在本机临时目录启动一个嵌入式 PostgreSQL 进程做方言验证，不联网、不发送任何数据，运行时代码不依赖它（见 `requirements-pg.txt`）
+- 一次性 PostgreSQL 校验脚本：`python -m pip install -r requirements-pg.txt` 之后运行 `python scripts/pg_check.py`（`pgserver` 是 PyPI 上的 wheel，包内自带 PostgreSQL 16 的可执行文件，pip 装完即可在临时目录拉起实例、跑迁移与全量用例后清理，无需预装数据库、不联网、不发送任何数据；**默认测试与运行都只需要 `requirements.txt` 与 SQLite**）
+- 不引入任何向境外发送数据的第三方 SDK；无外部网络依赖。唯一的额外依赖 `pgserver` 仅用于测试：它是自带 PostgreSQL 二进制的 PyPI wheel，在临时目录起进程做方言验证，不联网、不发送任何数据，运行时代码不依赖它（见 `requirements-pg.txt`）；第 1–5、7 步完全不涉及 PostgreSQL
 
 安装依赖（逐条命令与预期输出）：
 
