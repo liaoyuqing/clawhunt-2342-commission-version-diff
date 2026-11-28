@@ -68,6 +68,22 @@ PY
   curl -s "$URL?base=$BASE"; echo
   echo -n "HTTP:"; curl -s -o /dev/null -w "%{http_code}\n" "$URL?base=$BASE"
   echo
+  echo "--- AC1: changed exposes the column name rate_bp as a top-level key with before/after ---"
+  python - <<'PY'
+import json, urllib.request
+ids = json.load(open('demo-ids.json'))
+url = "http://127.0.0.1:PORT/api/admin/commission/versions/diff" + (
+    "?base={}&target={}".format(ids['base_version_id'], ids['target_version_id'])
+)
+url = url.replace("PORT", str(__import__("os").environ.get("PORT", "8138")))
+data = json.load(urllib.request.urlopen(url))
+entry = next(e for e in data['changed'] if e['item_code'] == 'ITEM-A')
+print("top_level_key rate_bp present:", "rate_bp" in entry)
+print("rate_bp before/after:", entry['rate_bp']['before'], "->", entry['rate_bp']['after'])
+print("tier_index:", entry['rate_bp']['tier_index'], "path:", entry['rate_bp']['path'])
+print("detailed changes entry:", json.dumps(entry['changes'][0], ensure_ascii=False))
+PY
+  echo
   echo "--- AC2: comm_calc_record row count before and after a diff call ---"
   python - <<'PY'
 import os

@@ -165,11 +165,30 @@ def align_versions(base_lines: dict, target_lines: dict) -> dict:
                     "before_display": str(base_line.priority),
                     "after_display": str(target_line.priority),
                 })
-            changed.append({
+            entry = {
                 "item_code": code,
                 "item_name": target_line.item_name,
                 "changes": changes,
-            })
+            }
+            # Every changed column is ALSO exposed as a top-level key of the
+            # entry, keyed by its rule-table column name, so a caller can read
+            # ``entry["rate_bp"]["before"]`` without walking the list. When the
+            # same column changed in more than one tier the key would collide,
+            # so the path (``tiers[2].rate_bp``) is used instead.
+            used_keys: set[str] = set()
+            for change in changes:
+                key = change["field"] if change["field"] not in used_keys else change["path"]
+                used_keys.add(key)
+                entry[key] = {
+                    "section": change["section"],
+                    "path": change["path"],
+                    "tier_index": change["tier_index"],
+                    "before": change["before"],
+                    "after": change["after"],
+                    "before_display": change["before_display"],
+                    "after_display": change["after_display"],
+                }
+            changed.append(entry)
         elif reordered:
             # Order-only difference: nothing else changed, so this line is
             # reported in priority_changed and *not* in changed. The buckets are

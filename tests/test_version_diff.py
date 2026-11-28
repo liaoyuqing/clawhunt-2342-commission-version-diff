@@ -33,6 +33,15 @@ def test_changed_lists_rate_bp_before_and_after(client, db_session):
     assert change["after"] == 700
     assert change["before_display"] == "5.00%"
     assert change["after_display"] == "7.00%"
+    # The same change is also exposed as a top-level key of the entry, named
+    # after the column, so before/after can be read without walking the list.
+    assert entry["rate_bp"]["section"] == "tier"
+    assert entry["rate_bp"]["tier_index"] == 2
+    assert entry["rate_bp"]["path"] == "tiers[2].rate_bp"
+    assert entry["rate_bp"]["before"] == 500
+    assert entry["rate_bp"]["after"] == 700
+    assert entry["rate_bp"]["before_display"] == "5.00%"
+    assert entry["rate_bp"]["after_display"] == "7.00%"
 
 
 def test_added_removed_priority_changed(client, db_session):
@@ -73,6 +82,8 @@ def test_amount_returns_both_cents_and_formatted(client, db_session):
     assert cap_change["after"] == 80000
     assert cap_change["before_display"] == "500.00 元"
     assert cap_change["after_display"] == "800.00 元"
+    assert entry["cap_fen"]["before"] == 50000
+    assert entry["cap_fen"]["after"] == 80000
 
     removed_line = body["added"] if body["added"] else body["removed"]
     assert removed_line == []
@@ -113,6 +124,11 @@ def test_priority_change_is_reported_even_when_a_field_also_changes(client, db_s
     assert item_c["changes"][0]["after"] == 1
     assert item_c["changes"][1]["before"] == 600
     assert item_c["changes"][1]["after"] == 700
+    # Same information on the top-level column keys.
+    assert item_c["priority"]["before"] == 3
+    assert item_c["priority"]["after"] == 1
+    assert item_c["rate_bp"]["before"] == 600
+    assert item_c["rate_bp"]["after"] == 700
 
     reordered = {row["item_code"]: row for row in body["priority_changed"]}
     # Only ITEM-A is order-only, so only ITEM-A is in this bucket. The buckets

@@ -66,6 +66,18 @@ class FieldChange(BaseModel):
 
 
 class ChangedLine(BaseModel):
+    """A line that exists in both versions with at least one column change.
+
+    ``changes`` is the ordered, fully detailed list. In addition every changed
+    column is re-exposed as a **top-level key of this entry, named after the
+    rule-table column** (``rate_bp``, ``from_cents``, ``priority`` ...), so a
+    caller can read the before/after values without walking a nested list. When
+    the same column changed in more than one tier the key is the column path
+    (``tiers[2].rate_bp``) because the bare column name would collide.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
     item_code: str
     item_name: str
     changes: list[FieldChange]
