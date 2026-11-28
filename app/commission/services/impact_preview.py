@@ -11,7 +11,7 @@ from typing import Any, Iterable
 
 from app.commission.models.base import as_utc_naive, utcnow
 from app.commission.schemas.diff import fen_to_display
-from app.commission.services.commission_calculator import compute_commission_fen
+from app.commission.services.commission_calculator import compute_commission_fen, resolve_tier
 
 
 # Only these keys are accepted in a request-supplied sample set. Anything else is
@@ -94,15 +94,48 @@ def line_matches(line: Any, record: Any) -> bool:
     return True
 
 
-def _calc_for_record(lines_by_code: dict, record: Any) -> int:
-    matched = [lines_by_code[code] for code in lines_by_code if line_matches(lines_by_code[code][0], record)]
+def _calc_detail(lines_by_code: dict, record: Any) -> tuple[int, tuple]:
+    """Return (commission_fen, calculation_path) for one record.
+
+    The second element is a signature of *how* the amount was produced: which
+    rule line matched, which tier was selected, the rate, the discount, the cap
+    and the allocation ratio. Two rule versions can produce the same final
+    amount through a different path (a shifted tier boundary, a different rate
+    that the cap then flattens, another line taking over), and that is still an
+    impact the preview must report. Comparing only the amount would hide it.
+    """
+    matched = [
+        (code, lines_by_code[code])
+        for code in lines_by_code
+        if line_matches(lines_by_code[code][0], record)
+    ]
     if not matched:
-        return 0
-    matched.sort(key=lambda item: item[0].priority)
-    line, tiers = matched[0]
-    return compute_commission_fen(
+        return 0, ("no-line",)
+    matched.sort(key=lambda item: item[1][0].priority)
+    code, (line, tiers) = matched[0]
+    tier = resolve_tier(record.amount_fen, tiers)
+    amount = compute_commission_fen(
         record.amount_fen, tiers, line.discount_factor, line.cap_fen, line.alloc_ratio
     )
+    path = (
+        code,
+        None
+        if tier is None
+        else (
+            getattr(tier, "tier_index", None),
+            getattr(tier, "from_cents", None),
+            getattr(tier, "rate_bp", None),
+        ),
+        float(line.discount_factor),
+        None if line.cap_fen is None else int(line.cap_fen),
+        float(line.alloc_ratio),
+    )
+    return amount, path
+
+
+def _calc_for_record(lines_by_code: dict, record: Any) -> int:
+    """Backwards-compatible helper: the commission amount only."""
+    return _calc_detail(lines_by_code, record)[0]
 
 
 def compute_impact_preview(
@@ -137,13 +170,19 @@ def compute_impact_preview(
         if paid_at is None or as_utc_naive(paid_at) < cutoff:
             continue
         used_records += 1
-        base_amount = _calc_for_record(base_lines, record)
-        target_amount = _calc_for_record(target_lines, record)
+        base_amount, base_path = _calc_detail(base_lines, record)
+        target_amount, target_path = _calc_detail(target_lines, record)
         base_total_fen += base_amount
         target_total_fen += target_amount
-        if base_amount != target_amount:
+        # A record is affected when either the money changes or the way it was
+        # computed changes (another tier boundary, rate, cap or rule line): the
+        # second case is invisible in the totals but is still a rule impact.
+        if base_amount != target_amount or base_path != target_path:
             affected_staff.add(record.staff_id)
             affected_contracts.add(record.contract_id)
+            per_item_delta[base_path[0]] = per_item_delta.get(base_path[0], 0) + (
+                target_amount - base_amount
+            )
 
     total_delta_fen = target_total_fen - base_total_fen
     return {
@@ -155,6 +194,8 @@ def compute_impact_preview(
         "total_delta_display": fen_to_display(total_delta_fen),
         "affected_staff_count": len(affected_staff),
         "affected_contract_count": len(affected_contracts),
+        "affected_item_count": len(per_item_delta),
+        "per_item_delta_fen": per_item_delta,
     }
 
 
