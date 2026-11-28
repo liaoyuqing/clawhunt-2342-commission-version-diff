@@ -67,6 +67,30 @@ def test_payment_records_of_another_org_never_enter_the_preview(client, db_sessi
     assert preview["affected_contract_count"] == 1
 
 
+def test_malformed_org_header_is_refused(client, db_session):
+    """A header is not trusted as-is: it must look like a tenant slug."""
+    _, base, target = _two_versions(db_session)
+    resp = client.get(
+        DIFF_URL,
+        params={"base": base.id, "target": target.id},
+        headers={"X-Org-Id": "org-demo' OR 1=1 --"},
+    )
+    assert resp.status_code == 400, resp.text
+    assert "格式非法" in resp.text
+
+
+def test_malformed_site_header_is_refused(client, db_session):
+    """The site header goes through the same shape check."""
+    _, base, target = _two_versions(db_session)
+    resp = client.get(
+        DIFF_URL,
+        params={"base": base.id, "target": target.id},
+        headers={"X-Org-Id": "org-demo", "X-Site-Id": "x" * 80},
+    )
+    assert resp.status_code == 400, resp.text
+    assert "格式非法" in resp.text
+
+
 def test_sample_set_request_is_also_tenant_scoped(client, db_session):
     """The POST variant resolves both versions inside the caller's org too."""
     _, base, target = _two_versions(db_session)

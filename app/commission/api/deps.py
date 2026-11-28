@@ -10,9 +10,16 @@ never read another tenant's rule tables or payment records.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from fastapi import Header, HTTPException
+
+# Tenant ids are opaque slugs, never free text: refuse anything that could be
+# used to smuggle SQL-ish payloads or an empty scope. The real auth module
+# supplies values that already satisfy this, so the check is a cheap belt on
+# top of the parameterised queries below.
+_TENANT_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 
 
 @dataclass(frozen=True)
@@ -39,5 +46,15 @@ def get_tenant_context(
             status_code=400,
             detail="缺少 X-Org-Id：本接口必须绑定当前登录管理员的组织（org_id）",
         )
+    if not _TENANT_ID.match(org_id):
+        raise HTTPException(
+            status_code=400,
+            detail="X-Org-Id 格式非法：只允许 1–64 位字母、数字与 . _ : -",
+        )
     site = (site_id or "").strip() or None
+    if site is not None and not _TENANT_ID.match(site):
+        raise HTTPException(
+            status_code=400,
+            detail="X-Site-Id 格式非法：只允许 1–64 位字母、数字与 . _ : -",
+        )
     return TenantContext(org_id=org_id, site_id=site)
