@@ -1,0 +1,43 @@
+### Full suite
+### command: python -m pytest . -v
+### generated: 2026-11-28T05:09:42Z
+
+C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: E:\AI½Óµ¥\Clawhunt-2\delivery\work\2342
+configfile: pytest.ini
+plugins: asyncio-1.5.0, cov-7.1.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 16 items
+
+tests/test_amount_format.py::test_fen_to_display PASSED                  [  6%]
+tests/test_amount_format.py::test_rate_bp_to_display PASSED              [ 12%]
+tests/test_amount_format.py::test_ratio_to_display PASSED                [ 18%]
+tests/test_diff_validation.py::test_different_rule_tables_return_422 PASSED [ 25%]
+tests/test_diff_validation.py::test_missing_params_return_422 PASSED     [ 31%]
+tests/test_diff_validation.py::test_same_version_diff_is_empty PASSED    [ 37%]
+tests/test_impact_preview.py::test_impact_preview_does_not_write_records PASSED [ 43%]
+tests/test_impact_preview.py::test_impact_preview_counts_staff_and_contracts PASSED [ 50%]
+tests/test_impact_preview.py::test_uses_last_90_days_records PASSED      [ 56%]
+tests/test_sample_set.py::test_sample_set_replaces_payment_records PASSED [ 62%]
+tests/test_sample_set.py::test_sample_set_never_writes_calc_records PASSED [ 68%]
+tests/test_sample_set.py::test_malformed_sample_set_returns_422 PASSED   [ 75%]
+tests/test_sample_set.py::test_parse_sample_set_rejects_missing_field PASSED [ 81%]
+tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after PASSED [ 87%]
+tests/test_version_diff.py::test_added_removed_priority_changed PASSED   [ 93%]
+tests/test_version_diff.py::test_amount_returns_both_cents_and_formatted PASSED [100%]
+
+============================== warnings summary ===============================
+D:\ai\ComfyUI-aki-v1.7\python\Lib\site-packages\starlette\testclient.py:45
+  D:\ai\ComfyUI-aki-v1.7\python\Lib\site-packages\starlette\testclient.py:45: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 16 passed, 1 warning in 0.39s ========================
+
+### exit_code=0

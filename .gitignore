@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.env
+*.db
+*.sqlite3
+demo-ids.json
+.venv/
+venv/
+
+# Internal order paperwork: kept locally, never published.
+AC.md
+BID.json
+PROBLEM.json
+PROPOSAL.md
+REQUIREMENT.md
+session-id.txt
+BLOCKER.md
+HANDOFF.md
+reports/uvicorn.log
+clean/

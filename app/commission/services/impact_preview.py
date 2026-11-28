@@ -1,0 +1,137 @@
+"""Impact preview: recompute recent payment collections under both versions.
+
+The whole computation is in-memory. No row is ever written to comm_calc_record
+or to any other table; the function only reads the supplied records.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Iterable
+
+from app.commission.schemas.diff import fen_to_display
+from app.commission.services.commission_calculator import compute_commission_fen
+
+
+@dataclass
+class SampleRecord:
+    """A fabricated payment record supplied by the caller.
+
+    It mirrors the fields impact_preview needs from commission_payment_record so
+    the caller can preview a rule change before any real collection exists.
+    """
+
+    contract_id: str
+    staff_id: str
+    amount_fen: int
+    paid_at: datetime
+    channel: str = ""
+    member_level: str = ""
+
+
+def line_matches(line: Any, record: Any) -> bool:
+    """A rule line applies when every condition dimension equals the record's value."""
+    conditions = line.conditions or {}
+    for key, expected in conditions.items():
+        actual = getattr(record, key, None)
+        if actual is None:
+            return False
+        if actual != expected:
+            return False
+    return True
+
+
+def _calc_for_record(lines_by_code: dict, record: Any) -> int:
+    matched = [lines_by_code[code] for code in lines_by_code if line_matches(lines_by_code[code][0], record)]
+    if not matched:
+        return 0
+    matched.sort(key=lambda item: item[0].priority)
+    line, tiers = matched[0]
+    return compute_commission_fen(
+        record.amount_fen, tiers, line.discount_factor, line.cap_fen, line.alloc_ratio
+    )
+
+
+def compute_impact_preview(
+    base_lines: dict,
+    target_lines: dict,
+    payment_records: Iterable[Any],
+    window_days: int = 90,
+    now: datetime | None = None,
+) -> dict:
+    now = now or datetime.utcnow()
+    cutoff = now - timedelta(days=window_days)
+
+    base_total_fen = 0
+    target_total_fen = 0
+    used_records = 0
+    affected_staff: set[str] = set()
+    affected_contracts: set[str] = set()
+    per_item_delta: dict[str, int] = {}
+
+    for record in payment_records:
+        paid_at = getattr(record, "paid_at", None)
+        if paid_at is None or paid_at < cutoff:
+            continue
+        used_records += 1
+        base_amount = _calc_for_record(base_lines, record)
+        target_amount = _calc_for_record(target_lines, record)
+        base_total_fen += base_amount
+        target_total_fen += target_amount
+        if base_amount != target_amount:
+            affected_staff.add(record.staff_id)
+            affected_contracts.add(record.contract_id)
+
+    total_delta_fen = target_total_fen - base_total_fen
+    return {
+        "window_days": window_days,
+        "record_count": used_records,
+        "base_total_fen": base_total_fen,
+        "target_total_fen": target_total_fen,
+        "total_delta_fen": total_delta_fen,
+        "total_delta_display": fen_to_display(total_delta_fen),
+        "affected_staff_count": len(affected_staff),
+        "affected_contract_count": len(affected_contracts),
+    }
+
+
+def parse_sample_set(raw: list[dict] | None, now: datetime | None = None) -> list[SampleRecord]:
+    """Turn a request-supplied fabricated sample set into in-memory records.
+
+    Anything that does not look like a payment record is rejected so a malformed
+    sample set cannot silently change the preview. Nothing is persisted.
+    """
+    if not raw:
+        return []
+    now = now or datetime.utcnow()
+    records: list[SampleRecord] = []
+    for index, row in enumerate(raw):
+        if not isinstance(row, dict):
+            raise ValueError(f"sample_set[{index}] 必须是对象")
+        try:
+            contract_id = str(row["contract_id"])
+            staff_id = str(row["staff_id"])
+            amount_fen = int(row["amount_fen"])
+        except KeyError as exc:
+            raise ValueError(f"sample_set[{index}] 缺少字段 {exc.args[0]}") from exc
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"sample_set[{index}] 字段类型不合法") from exc
+        paid_at_raw = row.get("paid_at")
+        if paid_at_raw in (None, ""):
+            paid_at = now
+        elif isinstance(paid_at_raw, datetime):
+            paid_at = paid_at_raw
+        else:
+            try:
+                paid_at = datetime.fromisoformat(str(paid_at_raw).replace("Z", "+00:00")).replace(tzinfo=None)
+            except ValueError as exc:
+                raise ValueError(f"sample_set[{index}].paid_at 不是合法时间") from exc
+        records.append(SampleRecord(
+            contract_id=contract_id,
+            staff_id=staff_id,
+            amount_fen=amount_fen,
+            paid_at=paid_at,
+            channel=str(row.get("channel") or ""),
+            member_level=str(row.get("member_level") or ""),
+        ))
+    return records

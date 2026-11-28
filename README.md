@@ -1,3 +1,175 @@
-# clawhunt-2342
+# S6-COMM-012 提成规则版本对比与影响预估接口
 
-Seed commit; contents follow.
+会员空间平台 · 提成规则表模块。实现 `GET /api/admin/commission/versions/diff?base={vid1}&target={vid2}`（另有 `POST` 同路径，接受 `sample_set` 虚构样例集），返回两个规则版本之间的四类差异（added / removed / changed / priority_changed）与影响预估（impact_preview）。
+
+- 差异按 `item_code` 对齐：base 有 target 无为 removed，target 有 base 无为 added，两边都有且字段不同为 changed，字段值相同但 priority 顺序不同为 priority_changed。
+- changed 逐字段列出前后值，字段名与规则表列名一致：`conditions.<key>`、`tiers[<档位>].from_cents`、`tiers[<档位>].rate_bp`、`discount_factor`、`cap_fen`、`alloc_ratio`。
+- impact_preview 用最近 90 天的回款记录（或请求中指定的虚构样例集）分别按两个版本试算，返回总额变化、受影响业务员数、受影响合同数。
+- **试算只在内存中进行，不写入 comm_calc_record，也不新增任何计算记录。**
+- 金额字段同时返回分值与格式化展示值。所有金额以「分」存整数。
+
+## 一、依赖与运行环境
+
+### 1.1 依赖
+
+- Python 3.11+（本机实测 3.11.9）
+- 后端框架：FastAPI + Uvicorn；ORM：SQLAlchemy 2；数据校验：Pydantic 2；迁移：Alembic
+- 数据库：PostgreSQL 16（目标环境）；本地演示与测试使用 SQLite，无需外部服务
+- 测试：pytest + httpx（FastAPI TestClient）
+- 不引入任何向境外发送数据的第三方 SDK；无外部网络依赖
+
+安装依赖（逐条命令与预期输出）：
+
+```bash
+cd delivery/work/2342
+python -m pip install -r requirements.txt
+```
+
+预期：命令退出码 0，无报错，依赖安装完成。
+
+### 1.2 配置
+
+配置与密钥只从环境变量读取，仓库内不写死任何凭证。复制示例文件后按环境填写：
+
+```bash
+copy .env.example .env
+```
+
+`.env` 中的关键项：`DATABASE_URL`（数据库连接串，口令用环境变量注入）、`REDIS_URL`、`IMPACT_WINDOW_DAYS`（默认 90）。
+
+### 1.3 建表（Alembic）
+
+```bash
+python -m alembic upgrade head
+```
+
+预期输出末行为 `Running upgrade  -> <rev>, initial schema`，退出码 0。该迁移会建出 6 张业务表：`commission_rule_table`、`commission_rule_version`、`commission_rule_line`、`commission_rule_tier`、`commission_payment_record`、`comm_calc_record`。证据：`reports/alembic-check.txt`。
+
+### 1.4 运行服务
+
+```bash
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8137
+```
+
+预期输出：Uvicorn 打印 `Application startup complete`，`GET /health` 返回：
+
+```json
+{"status":"ok","app":"clawhunt-2342-commission-version-diff"}
+```
+
+接口文档：`http://127.0.0.1:8137/docs`；OpenAPI 描述见仓库内 `openapi.yaml`。
+
+### 1.5 灌入演示数据并试算（可选，用于人工复核）
+
+```bash
+python seed_demo.py
+```
+
+预期：终端打印 `base_version_id` / `target_version_id` / `other_table_version_id` 等演示数据标识，并生成 `demo-ids.json`。演示数据全部为虚构样例，不涉及任何真实主体。
+
+### 1.6 一键复现全部证据
+
+```bash
+bash scripts/make_reports.sh   # 重跑全部测试并重写 reports/*.txt
+bash scripts/smoke.sh          # 起真实 uvicorn + curl 端到端冒烟，写 reports/live-smoke.txt
+```
+
+## 二、逐条复现步骤（每条验收标准：怎么验 → 看到什么 → 证据文件）
+
+### AC1 修改一条规则行第二档 rate_bp 后，changed 中精确列出该字段的前后值
+
+1. 用 `tests/helpers.py` 构造同一规则表的两个版本：base 的 `ITEM-A` 第二档 `rate_bp` 为 500，target 的 `ITEM-A` 第二档 `rate_bp` 为 700，其余字段一致。
+2. 执行：`python -m pytest tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after -v`
+3. 应看到：用例 PASSED；断言 changed 中恰有一条 `item_code=ITEM-A`，其 `changes` 唯一一项为 `field=tiers[2].rate_bp`、`before=500`、`after=700`、`before_display=5.00%`、`after_display=7.00%`。
+4. 证据：`reports/ac1-diff.txt`（6 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言）。
+
+### AC2 impact_preview 执行前后 comm_calc_record 行数不变
+
+1. 在同一数据库中预先写入一条 `comm_calc_record`，并准备 90 天内的回款记录。
+2. 执行：`python -m pytest tests/test_impact_preview.py tests/test_sample_set.py -v`
+3. 应看到：7 passed；`test_impact_preview_does_not_write_records` 断言接口调用前后 `count_comm_calc_records` 均为 1；`test_sample_set_never_writes_calc_records` 对 POST 样例集路径再做一次同样断言；同文件另断言受影响业务员数/合同数与手工计算一致、只取最近 90 天记录。
+4. 真机复核：`bash scripts/smoke.sh` 打印 `row_count_before: 1` 与 `row_count_after: 1`。
+5. 证据：`reports/ac2-impact.txt`、`reports/live-smoke.txt`。
+
+### AC3 不同规则表的版本对比返回 422
+
+1. 构造两个不同规则表 `table-a` / `table-b`，各有一个版本。
+2. 执行：`python -m pytest tests/test_diff_validation.py::test_different_rule_tables_return_422 -v`
+3. 应看到：用例 PASSED；接口返回 HTTP 422，detail 文本同时包含两个规则表的 id。同文件另断言缺参返回 422、同版本对比四类差异均为空。
+4. 证据：`reports/ac3-validation.txt`（3 passed）。
+
+### 端到端实机复现（真实 HTTP，非仅单元测试）
+
+```bash
+bash scripts/smoke.sh
+```
+
+脚本会灌演示数据、起 uvicorn、并依次 curl：`/health` → GET diff（含 `tiers[2].rate_bp` 500→700 与 cap_fen 50000→80000）→ POST diff（样例集路径）→ 跨规则表 diff（422，detail 含两个规则表 id）→ 缺参（422）→ 调用前后 comm_calc_record 行数。证据：`reports/live-smoke.txt`。
+
+## 三、实测数字
+
+以下数字均由脚本现算，未手工填写：
+
+- Python 3.11.9；pytest 9.2.0；FastAPI 0.136.1；SQLAlchemy 2.0.49；Pydantic 2.14.4；Alembic 1.18.4
+- 测试文件数：5（`tests/test_version_diff.py`、`tests/test_impact_preview.py`、`tests/test_sample_set.py`、`tests/test_diff_validation.py`、`tests/test_amount_format.py`）
+- 测试用例数：16（3 + 3 + 4 + 3 + 3）
+- 全量测试结果：`16 passed, 1 warning`，退出码 0（`reports/pytest-commission-diff.txt`）
+- 按验收标准分组：AC1 组 `6 passed`；AC2 组 `7 passed`；AC3 组 `3 passed`
+- 证据文件行数：`reports/ac1-diff.txt` 33 行、`reports/ac2-impact.txt` 34 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 43 行、`reports/live-smoke.txt` 28 行、`reports/alembic-check.txt` 25 行
+- 迁移：`alembic upgrade head` 建出 6 张业务表 + `alembic_version`，退出码 0
+- 源码规模：`app/` 与 `tests/` 合计 1319 行 Python
+
+## 四、对接点（与其他工单 / 数据表的衔接）
+
+- **规则表与版本表字段名**：`commission_rule_table`（`id`/`org_id`/`site_id`/`name`/时间戳）、`commission_rule_version`（`id`/`rule_table_id`/`version_no`/`name`/`effective_at`/`is_active`）。规则行 `commission_rule_line` 以 `item_code` 作为版本间对齐键，`priority` 表示顺序，阶梯 `commission_rule_tier` 以 `tier_index` 表示档位。
+- **comm_calc_record 表结构**：`id`/`org_id`/`site_id`/`rule_table_id`/`rule_version_id`/`item_code`/`staff_id`/`contract_id`/`amount_fen`/`calc_fen`/`calculated_at` 及软删除时间戳。impact_preview 只读取回款记录 `commission_payment_record`，不写入本表。
+- **金额字段命名规则**：所有金额字段以 `_fen` 结尾，单位为「分」，存储为整数；展示值统一通过 `fen_to_display` 转成两位小数（如 `1250` → `12.50 元`）。`rate_bp` 为万分比整数，展示为百分比（如 `500` → `5.00%`）。
+
+依赖其他工单接口时可用接口桩或 mock 先行：本单不直接调用其他工单接口，回款记录与规则版本在测试中均以虚构数据集替代；POST 的 `sample_set` 即为「无真实回款数据时」的预览入口。
+
+## 五、目录结构
+
+```
+app/
+  main.py                       FastAPI 应用入口
+  core/config.py                环境变量配置
+  db.py                         引擎 / 会话 / 声明式基类
+  commission/api/version_diff.py     接口路由（GET + POST）
+  commission/schemas/diff.py         Pydantic 响应模型与格式化助手
+  commission/services/rule_matcher.py       版本对齐与逐字段比对
+  commission/services/commission_calculator.py 内存提成试算
+  commission/services/impact_preview.py     影响预估（只读）+ 样例集解析
+  commission/services/diff_service.py       编排与校验
+  commission/models/commission_rule_version.py  ORM 模型
+  commission/repo/rule_version_repo.py      规则版本读取
+  commission/repo/commission_calc_record_repo.py  计算记录与回款读取
+tests/                          5 个测试文件 + 构造数据助手 + 夹具
+reports/                        验收证据与 pytest 原始输出
+scripts/make_reports.sh         一键重跑测试并重写证据
+scripts/smoke.sh                真实 uvicorn + curl 端到端冒烟
+migrations/                     Alembic 迁移（initial schema）
+README.md / openapi.yaml / requirements.txt / pytest.ini / alembic.ini / .env.example
+seed_demo.py                    演示数据灌入脚本（虚构数据）
+```
+
+## 六、验收标准与实现对照
+
+| 买方验收标准 | 实现位置 | 验证 |
+| --- | --- | --- |
+| 修改一条规则行第二档 rate_bp 后，changed 中精确列出该字段的前后值 | `rule_matcher.compare_line` 对 `tiers[2].rate_bp` 生成 before/after | `tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after` |
+| impact_preview 执行前后 comm_calc_record 行数不变 | `impact_preview.compute_impact_preview` 仅内存计算，不写库 | `tests/test_impact_preview.py::test_impact_preview_does_not_write_records`、`tests/test_sample_set.py::test_sample_set_never_writes_calc_records` |
+| 不同规则表的版本对比返回 422 | `diff_service.build_diff` 校验 `rule_table_id` 一致，否则抛 422 | `tests/test_diff_validation.py::test_different_rule_tables_return_422` |
+
+## 七、运行测试
+
+```bash
+python -m pytest -v
+```
+
+预期：`16 passed`，退出码 0。
+
+## 八、数据与保密
+
+- 全部测试与演示数据均为虚构样例，不包含任何真实个人信息或企业信息。
+- 仓库与交付物中不出现客户名称。
+- 配置与密钥只从环境变量读取，示例连接串中的口令以占位符表示。

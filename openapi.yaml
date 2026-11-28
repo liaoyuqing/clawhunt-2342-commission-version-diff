@@ -1,0 +1,410 @@
+openapi: 3.1.0
+info:
+  title: ClawHunt 2342 - commission rule version diff
+  description: 会员空间平台 · 提成规则版本对比与影响预估接口
+  version: 1.0.0
+paths:
+  /api/admin/commission/versions/diff:
+    get:
+      tags:
+      - commission
+      summary: 提成规则版本对比与影响预估
+      description: 按 item_code 对齐两个版本，返回 added/removed/changed/priority_changed 与 impact_preview。impact_preview 默认读取最近 N 天回款记录；POST 可用 sample_set 传入虚构样例集。试算全程在内存中进行，不写入 comm_calc_record。
+      operationId: versions_diff_api_admin_commission_versions_diff_get
+      parameters:
+      - name: base
+        in: query
+        required: true
+        schema:
+          type: string
+          description: base 版本 id
+          title: Base
+        description: base 版本 id
+      - name: target
+        in: query
+        required: true
+        schema:
+          type: string
+          description: target 版本 id
+          title: Target
+        description: target 版本 id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionDiffResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - commission
+      summary: 提成规则版本对比与影响预估
+      description: 按 item_code 对齐两个版本，返回 added/removed/changed/priority_changed 与 impact_preview。impact_preview 默认读取最近 N 天回款记录；POST 可用 sample_set 传入虚构样例集。试算全程在内存中进行，不写入 comm_calc_record。
+      operationId: versions_diff_with_sample_api_admin_commission_versions_diff_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionDiffRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionDiffResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /health:
+    get:
+      tags:
+      - system
+      summary: Health
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Health Health Get
+components:
+  schemas:
+    ChangedLine:
+      properties:
+        item_code:
+          type: string
+          title: Item Code
+        item_name:
+          type: string
+          title: Item Name
+        changes:
+          items:
+            $ref: '#/components/schemas/FieldChange'
+          type: array
+          title: Changes
+      type: object
+      required:
+      - item_code
+      - item_name
+      - changes
+      title: ChangedLine
+    FieldChange:
+      properties:
+        field:
+          type: string
+          title: Field
+        before:
+          title: Before
+        after:
+          title: After
+        before_display:
+          title: Before Display
+        after_display:
+          title: After Display
+      type: object
+      required:
+      - field
+      title: FieldChange
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    ImpactPreview:
+      properties:
+        window_days:
+          type: integer
+          title: Window Days
+        source:
+          type: string
+          title: Source
+          default: payment_records
+        record_count:
+          type: integer
+          title: Record Count
+        base_total_fen:
+          type: integer
+          title: Base Total Fen
+        target_total_fen:
+          type: integer
+          title: Target Total Fen
+        total_delta_fen:
+          type: integer
+          title: Total Delta Fen
+        total_delta_display:
+          type: string
+          title: Total Delta Display
+        affected_staff_count:
+          type: integer
+          title: Affected Staff Count
+        affected_contract_count:
+          type: integer
+          title: Affected Contract Count
+      type: object
+      required:
+      - window_days
+      - record_count
+      - base_total_fen
+      - target_total_fen
+      - total_delta_fen
+      - total_delta_display
+      - affected_staff_count
+      - affected_contract_count
+      title: ImpactPreview
+    PriorityChangedLine:
+      properties:
+        item_code:
+          type: string
+          title: Item Code
+        before_priority:
+          type: integer
+          title: Before Priority
+        after_priority:
+          type: integer
+          title: After Priority
+      type: object
+      required:
+      - item_code
+      - before_priority
+      - after_priority
+      title: PriorityChangedLine
+    RuleLinePayload:
+      properties:
+        item_code:
+          type: string
+          title: Item Code
+        item_name:
+          type: string
+          title: Item Name
+        conditions:
+          additionalProperties: true
+          type: object
+          title: Conditions
+        priority:
+          type: integer
+          title: Priority
+        discount_factor:
+          type: number
+          title: Discount Factor
+        discount_factor_display:
+          type: string
+          title: Discount Factor Display
+        cap_fen:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Cap Fen
+        cap_fen_display:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cap Fen Display
+        alloc_ratio:
+          type: number
+          title: Alloc Ratio
+        alloc_ratio_display:
+          type: string
+          title: Alloc Ratio Display
+        tiers:
+          items:
+            $ref: '#/components/schemas/TierPayload'
+          type: array
+          title: Tiers
+      type: object
+      required:
+      - item_code
+      - item_name
+      - priority
+      - discount_factor
+      - discount_factor_display
+      - cap_fen
+      - cap_fen_display
+      - alloc_ratio
+      - alloc_ratio_display
+      - tiers
+      title: RuleLinePayload
+    SamplePaymentIn:
+      properties:
+        contract_id:
+          type: string
+          title: Contract Id
+        staff_id:
+          type: string
+          title: Staff Id
+        amount_fen:
+          type: integer
+          title: Amount Fen
+        paid_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Paid At
+        channel:
+          type: string
+          title: Channel
+          default: ''
+        member_level:
+          type: string
+          title: Member Level
+          default: ''
+      type: object
+      required:
+      - contract_id
+      - staff_id
+      - amount_fen
+      title: SamplePaymentIn
+      description: One fabricated payment record supplied with the request.
+    TierPayload:
+      properties:
+        tier_index:
+          type: integer
+          title: Tier Index
+        from_cents:
+          type: integer
+          title: From Cents
+        from_cents_display:
+          type: string
+          title: From Cents Display
+        rate_bp:
+          type: integer
+          title: Rate Bp
+        rate_bp_display:
+          type: string
+          title: Rate Bp Display
+      type: object
+      required:
+      - tier_index
+      - from_cents
+      - from_cents_display
+      - rate_bp
+      - rate_bp_display
+      title: TierPayload
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+    VersionDiffRequest:
+      properties:
+        base:
+          type: string
+          title: Base
+        target:
+          type: string
+          title: Target
+        sample_set:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/SamplePaymentIn'
+            type: array
+          - type: 'null'
+          title: Sample Set
+      type: object
+      required:
+      - base
+      - target
+      title: VersionDiffRequest
+      description: Request body for the POST variant, which accepts a fabricated sample set.
+    VersionDiffResponse:
+      properties:
+        base_version:
+          $ref: '#/components/schemas/VersionRef'
+        target_version:
+          $ref: '#/components/schemas/VersionRef'
+        rule_table_id:
+          type: string
+          title: Rule Table Id
+        added:
+          items:
+            $ref: '#/components/schemas/RuleLinePayload'
+          type: array
+          title: Added
+        removed:
+          items:
+            $ref: '#/components/schemas/RuleLinePayload'
+          type: array
+          title: Removed
+        changed:
+          items:
+            $ref: '#/components/schemas/ChangedLine'
+          type: array
+          title: Changed
+        priority_changed:
+          items:
+            $ref: '#/components/schemas/PriorityChangedLine'
+          type: array
+          title: Priority Changed
+        impact_preview:
+          $ref: '#/components/schemas/ImpactPreview'
+      type: object
+      required:
+      - base_version
+      - target_version
+      - rule_table_id
+      - added
+      - removed
+      - changed
+      - priority_changed
+      - impact_preview
+      title: VersionDiffResponse
+    VersionRef:
+      properties:
+        id:
+          type: string
+          title: Id
+        version_no:
+          type: integer
+          title: Version No
+        name:
+          type: string
+          title: Name
+        rule_table_id:
+          type: string
+          title: Rule Table Id
+      type: object
+      required:
+      - id
+      - version_no
+      - name
+      - rule_table_id
+      title: VersionRef
+

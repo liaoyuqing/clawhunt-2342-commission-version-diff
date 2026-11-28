@@ -1,0 +1,81 @@
+"""Orchestration for the version-diff endpoint: load, validate, align, preview."""
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.commission.repo.commission_calc_record_repo import load_payment_records
+from app.commission.repo.rule_version_repo import get_version, load_lines_with_tiers
+from app.commission.schemas.diff import VersionDiffResponse
+from app.commission.services.impact_preview import compute_impact_preview, parse_sample_set
+from app.commission.services.rule_matcher import align_versions
+
+
+class DiffError(Exception):
+    """Domain error raised for invalid diff requests; mapped to HTTP 422."""
+
+    def __init__(self, message: str, status_code: int = 422):
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+def _version_ref(version) -> dict:
+    return {
+        "id": version.id,
+        "version_no": version.version_no,
+        "name": version.name,
+        "rule_table_id": version.rule_table_id,
+    }
+
+
+def build_diff(
+    db: Session,
+    base_id: str,
+    target_id: str,
+    sample_set: list[dict] | None = None,
+) -> dict:
+    """Build the four diff buckets plus the read-only impact preview.
+
+    ``sample_set`` replaces the last-N-day payment records with a caller-supplied
+    fabricated data set. Either way the preview runs purely in memory.
+    """
+    base = get_version(db, base_id)
+    if base is None:
+        raise DiffError(f"base 版本不存在: {base_id}")
+    target = get_version(db, target_id)
+    if target is None:
+        raise DiffError(f"target 版本不存在: {target_id}")
+
+    if base_id != target_id and base.rule_table_id != target.rule_table_id:
+        raise DiffError(
+            "base 与 target 必须属于同一规则表："
+            f"base 属规则表 {base.rule_table_id}，target 属规则表 {target.rule_table_id}",
+        )
+
+    base_lines = load_lines_with_tiers(db, base.id)
+    target_lines = load_lines_with_tiers(db, target.id)
+    alignment = align_versions(base_lines, target_lines)
+
+    window_days = get_settings().impact_window_days
+    if sample_set is not None:
+        try:
+            payment_records = parse_sample_set(sample_set)
+        except ValueError as exc:
+            raise DiffError(f"sample_set 不合法：{exc}") from exc
+        impact_source = "sample_set"
+    else:
+        payment_records = load_payment_records(db)
+        impact_source = "payment_records"
+
+    impact_preview = compute_impact_preview(base_lines, target_lines, payment_records, window_days)
+    impact_preview["source"] = impact_source
+
+    payload = {
+        "base_version": _version_ref(base),
+        "target_version": _version_ref(target),
+        "rule_table_id": base.rule_table_id,
+        **alignment,
+        "impact_preview": impact_preview,
+    }
+    return VersionDiffResponse(**payload).model_dump()

@@ -1,0 +1,25 @@
+### Alembic migration evidence
+### generated: 2026-11-28T05:10:38Z
+### command: DATABASE_URL=sqlite:///./alembic_check.db python -m alembic upgrade head
+
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> e57b4d56d2da, initial schema
+exit_code=0
+
+--- alembic current ---
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+e57b4d56d2da (head)
+
+--- alembic history ---
+<base> -> e57b4d56d2da (head), initial schema
+
+--- tables created ---
+  alembic_version
+  comm_calc_record
+  commission_payment_record
+  commission_rule_line
+  commission_rule_table
+  commission_rule_tier
+  commission_rule_version

@@ -1,0 +1,114 @@
+"""Pydantic response schemas and amount/rate formatting helpers."""
+from __future__ import annotations
+
+from typing import Any, List, Optional
+
+from pydantic import BaseModel, Field
+
+
+def fen_to_display(fen: int) -> str:
+    """Format an integer cent amount as a 2-decimal display string, e.g. 1250 -> '12.50 元'."""
+    sign = "-" if fen < 0 else ""
+    cents = abs(int(fen))
+    return f"{sign}{cents // 100}.{cents % 100:02d} 元"
+
+
+def rate_bp_to_display(rate_bp: int) -> str:
+    """Format a basis-point rate, e.g. 500 -> '5.00%'."""
+    return f"{float(rate_bp) / 100.0:.2f}%"
+
+
+def ratio_to_display(ratio: Any) -> str:
+    """Format a decimal ratio, e.g. 1 -> '1.0000'."""
+    return f"{float(ratio):.4f}"
+
+
+class TierPayload(BaseModel):
+    tier_index: int
+    from_cents: int
+    from_cents_display: str
+    rate_bp: int
+    rate_bp_display: str
+
+
+class RuleLinePayload(BaseModel):
+    item_code: str
+    item_name: str
+    conditions: dict[str, Any] = Field(default_factory=dict)
+    priority: int
+    discount_factor: float
+    discount_factor_display: str
+    cap_fen: int | None
+    cap_fen_display: str | None
+    alloc_ratio: float
+    alloc_ratio_display: str
+    tiers: list[TierPayload]
+
+
+class FieldChange(BaseModel):
+    field: str
+    before: Any = None
+    after: Any = None
+    before_display: Any = None
+    after_display: Any = None
+
+
+class ChangedLine(BaseModel):
+    item_code: str
+    item_name: str
+    changes: list[FieldChange]
+
+
+class PriorityChangedLine(BaseModel):
+    item_code: str
+    before_priority: int
+    after_priority: int
+
+
+class ImpactPreview(BaseModel):
+    window_days: int
+    source: str = "payment_records"
+    record_count: int
+    base_total_fen: int
+    target_total_fen: int
+    total_delta_fen: int
+    total_delta_display: str
+    affected_staff_count: int
+    affected_contract_count: int
+
+
+class VersionRef(BaseModel):
+    id: str
+    version_no: int
+    name: str
+    rule_table_id: str
+
+
+class SamplePaymentIn(BaseModel):
+    """One fabricated payment record supplied with the request."""
+
+    contract_id: str
+    staff_id: str
+    amount_fen: int
+    paid_at: Optional[str] = None
+    channel: str = ""
+    member_level: str = ""
+
+
+class VersionDiffRequest(BaseModel):
+    """Request body for the POST variant, which accepts a fabricated sample set."""
+
+    base: str
+    target: str
+    sample_set: Optional[List[SamplePaymentIn]] = None
+
+
+class VersionDiffResponse(BaseModel):
+    base_version: VersionRef
+    target_version: VersionRef
+    rule_table_id: str
+    added: list[RuleLinePayload]
+    removed: list[RuleLinePayload]
+    changed: list[ChangedLine]
+    priority_changed: list[PriorityChangedLine]
+    impact_preview: ImpactPreview
