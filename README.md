@@ -47,7 +47,7 @@ python -m alembic upgrade head
 
 预期输出末行为 `Running upgrade  -> <rev>, initial schema`，退出码 0。该迁移会建出 6 张业务表：`commission_rule_table`、`commission_rule_version`、`commission_rule_line`、`commission_rule_tier`、`commission_payment_record`、`comm_calc_record`。证据：`reports/alembic-check.txt`（SQLite）、`reports/postgres-check.txt`（PostgreSQL 16，`Context impl PostgresqlImpl`、`Will assume transactional DDL`）。
 
-在 PostgreSQL 上验证整套行为（含迁移与全量用例）：`python scripts/pg_check.py`，预期末行为 `20 passed` 且 `### exit_code=0`（PostgreSQL 16.2 实测）。
+在 PostgreSQL 上验证整套行为（含迁移与全量用例）：`python -m pip install -r requirements-pg.txt` 后运行 `python scripts/pg_check.py`，预期末行为 `26 passed` 且 `### exit_code=0`（PostgreSQL 16.2 实测）。
 
 ### 1.4 运行服务
 
@@ -184,7 +184,7 @@ seed_demo.py                    演示数据灌入脚本（虚构数据）
 python -m pytest -v
 ```
 
-预期：`20 passed`，退出码 0。PostgreSQL 上：`TEST_DATABASE_URL=<pg 地址> python -m pytest tests -q` 同样全绿（`python scripts/pg_check.py` 一条命令即可现场复现）。
+预期：`26 passed`，退出码 0。PostgreSQL 上：`TEST_DATABASE_URL=<pg 地址> python -m pytest tests -q` 同样全绿（`python scripts/pg_check.py` 一条命令即可现场复现，需先 `pip install -r requirements-pg.txt`）。
 
 ## 八、数据与保密
 
