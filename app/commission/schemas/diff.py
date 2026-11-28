@@ -73,12 +73,16 @@ class FieldChange(BaseModel):
 class ChangedLine(BaseModel):
     """A line that exists in both versions with at least one column change.
 
-    ``changes`` is the ordered, fully detailed list. In addition every changed
-    column is re-exposed as a **top-level key of this entry, named after the
-    rule-table column** (``rate_bp``, ``from_cents``, ``priority`` ...), so a
-    caller can read the before/after values without walking a nested list. When
-    the same column changed in more than one tier the key is the column path
-    (``tiers[2].rate_bp``) because the bare column name would collide.
+    ``changes`` is the ordered, fully detailed list and is always authoritative.
+    Two extra views are exposed so no caller has to walk it:
+
+    - ``changes_by_path`` — COMPLETE and collision-free: every change keyed by
+      its unique path (``rate_bp``, ``tiers[2].rate_bp``, ...). A column changed
+      in several tiers is fully represented here and nothing is overwritten.
+    - ``<column>`` — a convenience shortcut named after the rule-table column
+      (``rate_bp``, ``priority`` ...) for the common single-change case. If that
+      column changed in more than one tier, ``<column>_all`` holds every one of
+      them in path order, so the shortcut never hides a change.
     """
 
     model_config = ConfigDict(extra="allow")

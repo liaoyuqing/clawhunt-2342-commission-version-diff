@@ -1,6 +1,6 @@
 ### AC1 changed lists before/after value of the modified tier rate_bp
 ### command: python -m pytest tests/test_version_diff.py tests/test_amount_format.py -v
-### generated: 2026-11-28T08:32:04Z
+### generated: 2026-11-28T08:38:28Z
 
 C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
 The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
@@ -13,16 +13,17 @@ rootdir: E:\AI½Óµ¥\Clawhunt-2\delivery\work\2342
 configfile: pytest.ini
 plugins: asyncio-1.5.0, cov-7.1.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collecting ... collected 9 items
+collecting ... collected 10 items
 
-tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after PASSED [ 11%]
-tests/test_version_diff.py::test_added_removed_priority_changed PASSED   [ 22%]
-tests/test_version_diff.py::test_amount_returns_both_cents_and_formatted PASSED [ 33%]
-tests/test_version_diff.py::test_priority_change_is_reported_even_when_a_field_also_changes PASSED [ 44%]
-tests/test_version_diff.py::test_tier_inserted_in_the_middle_is_structural_not_a_value_change PASSED [ 55%]
-tests/test_version_diff.py::test_tier_index_is_the_persisted_column_not_a_list_position PASSED [ 66%]
-tests/test_amount_format.py::test_fen_to_display PASSED                  [ 77%]
-tests/test_amount_format.py::test_rate_bp_to_display PASSED              [ 88%]
+tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after PASSED [ 10%]
+tests/test_version_diff.py::test_added_removed_priority_changed PASSED   [ 20%]
+tests/test_version_diff.py::test_amount_returns_both_cents_and_formatted PASSED [ 30%]
+tests/test_version_diff.py::test_priority_change_is_reported_even_when_a_field_also_changes PASSED [ 40%]
+tests/test_version_diff.py::test_tier_inserted_in_the_middle_is_structural_not_a_value_change PASSED [ 50%]
+tests/test_version_diff.py::test_tier_index_is_the_persisted_column_not_a_list_position PASSED [ 60%]
+tests/test_version_diff.py::test_same_column_changed_in_two_tiers_is_never_lost PASSED [ 70%]
+tests/test_amount_format.py::test_fen_to_display PASSED                  [ 80%]
+tests/test_amount_format.py::test_rate_bp_to_display PASSED              [ 90%]
 tests/test_amount_format.py::test_ratio_to_display PASSED                [100%]
 
 ============================== warnings summary ===============================
@@ -31,6 +32,6 @@ D:\ai\ComfyUI-aki-v1.7\python\Lib\site-packages\starlette\testclient.py:45
     _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-======================== 9 passed, 1 warning in 0.19s =========================
+======================== 10 passed, 1 warning in 0.24s ========================
 
 ### exit_code=0

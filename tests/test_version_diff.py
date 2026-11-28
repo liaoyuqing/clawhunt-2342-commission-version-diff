@@ -210,3 +210,35 @@ def test_tier_index_is_the_persisted_column_not_a_list_position(client, db_sessi
     assert changes[0]["path"] == "tiers[2].rate_bp"
     assert changes[0]["before"] == 500
     assert changes[0]["after"] == 700
+
+
+def test_same_column_changed_in_two_tiers_is_never_lost(client, db_session):
+    """rate_bp changed in tier 1 AND tier 2 must keep BOTH changes.
+
+    The top-level ``rate_bp`` shortcut can only carry one of them, so the
+    complete view lives in ``changes_by_path`` and ``rate_bp_all``. This is the
+    collision case that a bare ``entry[field] = change`` would silently drop.
+    """
+    table = make_rule_table(db_session, "table-a")
+    base = make_version(db_session, table.id, 1, "v1")
+    target = make_version(db_session, table.id, 2, "v2")
+    make_line(db_session, table.id, base.id, "ITEM-A", tiers=[(0, 300), (100000, 500)])
+    make_line(db_session, table.id, target.id, "ITEM-A", tiers=[(0, 400), (100000, 700)])
+
+    resp = client.get(DIFF_URL, params={"base": base.id, "target": target.id})
+    assert resp.status_code == 200, resp.text
+    entry = resp.json()["changed"][0]
+
+    # changes / changes_by_path both carry the two independent changes.
+    assert len(entry["changes"]) == 2
+    assert sorted(entry["changes_by_path"]) == ["tiers[1].rate_bp", "tiers[2].rate_bp"]
+    assert entry["changes_by_path"]["tiers[1].rate_bp"]["before"] == 300
+    assert entry["changes_by_path"]["tiers[1].rate_bp"]["after"] == 400
+    assert entry["changes_by_path"]["tiers[2].rate_bp"]["before"] == 500
+    assert entry["changes_by_path"]["tiers[2].rate_bp"]["after"] == 700
+
+    # The shortcut holds one of them and the _all list holds both, so no
+    # change is ever dropped by the convenience key.
+    assert {entry["rate_bp"]["path"], entry["rate_bp_all"][0]["path"],
+            entry["rate_bp_all"][1]["path"]} == {"tiers[1].rate_bp", "tiers[2].rate_bp"}
+    assert len(entry["rate_bp_all"]) == 2

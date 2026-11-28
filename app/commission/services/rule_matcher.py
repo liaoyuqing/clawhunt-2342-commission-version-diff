@@ -197,16 +197,19 @@ def align_versions(base_lines: dict, target_lines: dict) -> dict:
                 "item_name": target_line.item_name,
                 "changes": changes,
             }
-            # Every changed column is ALSO exposed as a top-level key of the
-            # entry, keyed by its rule-table column name, so a caller can read
-            # ``entry["rate_bp"]["before"]`` without walking the list. When the
-            # same column changed in more than one tier the key would collide,
-            # so the path (``tiers[2].rate_bp``) is used instead.
-            used_keys: set[str] = set()
-            for change in changes:
-                key = change["field"] if change["field"] not in used_keys else change["path"]
-                used_keys.add(key)
-                entry[key] = {
+            # Two views of the same changes are exposed so no caller has to
+            # walk the list:
+            #   changes_by_path — COMPLETE and collision-free: every change is
+            #     keyed by its unique path (``rate_bp``, ``tiers[2].rate_bp``),
+            #     so a column changed in several tiers never overwrites another.
+            #   <column name> — a shortcut for the common case of a single
+            #     change for that column. If the same column changed in more
+            #     than one tier, the shortcut is NOT used for the later ones;
+            #     they remain reachable through changes_by_path and through
+            #     ``changes``. A ``<column>_all`` list holds every change of
+            #     that column in path order, so nothing is ever lost.
+            def _view(change: dict) -> dict:
+                return {
                     "section": change["section"],
                     "path": change["path"],
                     "tier_index": change["tier_index"],
@@ -215,6 +218,18 @@ def align_versions(base_lines: dict, target_lines: dict) -> dict:
                     "before_display": change["before_display"],
                     "after_display": change["after_display"],
                 }
+
+            entry["changes_by_path"] = {c["path"]: _view(c) for c in changes}
+            by_field: dict[str, list[dict]] = {}
+            for change in changes:
+                by_field.setdefault(change["field"], []).append(change)
+            for field_name, group in by_field.items():
+                if field_name in ("item_code", "item_name", "changes",
+                                  "changes_by_path") or field_name.endswith("_all"):
+                    continue  # never shadow the envelope keys
+                entry[field_name] = _view(group[0])
+                if len(group) > 1:
+                    entry[field_name + "_all"] = [_view(c) for c in group]
             changed.append(entry)
         elif reordered:
             # Order-only difference: nothing else changed, so this line is
