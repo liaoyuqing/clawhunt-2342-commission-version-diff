@@ -41,3 +41,4 @@ scripts/publish_repo.py
 scripts/push_via_api.py
 scripts/selfcheck_text.py
 scripts/submit_solution.py
+cleanverify/
