@@ -63,7 +63,14 @@ def build_line_payload(line: Any, tiers: Iterable[Any]) -> dict:
 
 
 def compare_line(base_line: Any, base_tiers: Iterable[Any], target_line: Any, target_tiers: Iterable[Any]) -> list[dict]:
-    """Field-by-field comparison. Field names match the rule table column names."""
+    """Field-by-field comparison.
+
+    Each change names the rule-table column it belongs to in ``field`` (so the
+    name matches the database column: ``rate_bp``, ``from_cents``,
+    ``discount_factor``, ``cap_fen``, ``alloc_ratio``, or ``conditions.<key>``),
+    and carries ``path`` / ``tier_index`` so a tiered column still says exactly
+    which tier changed. Callers never have to parse an index out of a name.
+    """
     changes: list[dict] = []
     base_tiers = list(base_tiers)
     target_tiers = list(target_tiers)
@@ -74,6 +81,9 @@ def compare_line(base_line: Any, base_tiers: Iterable[Any], target_line: Any, ta
         if before != after:
             changes.append({
                 "field": field,
+                "section": "line",
+                "path": field,
+                "tier_index": None,
                 "before": before,
                 "after": after,
                 "before_display": _scalar_display(field, base_line),
@@ -88,6 +98,9 @@ def compare_line(base_line: Any, base_tiers: Iterable[Any], target_line: Any, ta
         if _norm(before) != _norm(after):
             changes.append({
                 "field": f"conditions.{key}",
+                "section": "condition",
+                "path": f"conditions.{key}",
+                "tier_index": None,
                 "before": before,
                 "after": after,
                 "before_display": before,
@@ -104,7 +117,10 @@ def compare_line(base_line: Any, base_tiers: Iterable[Any], target_line: Any, ta
             after = getattr(target_tier, sub_field) if target_tier is not None else None
             if _norm(before) != _norm(after):
                 changes.append({
-                    "field": f"tiers[{index}].{sub_field}",
+                    "field": sub_field,
+                    "section": "tier",
+                    "path": f"tiers[{index}].{sub_field}",
+                    "tier_index": index,
                     "before": before,
                     "after": after,
                     "before_display": _tier_display(sub_field, before),

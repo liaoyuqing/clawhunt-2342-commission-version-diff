@@ -13,6 +13,19 @@ from app.commission.schemas.diff import fen_to_display
 from app.commission.services.commission_calculator import compute_commission_fen
 
 
+# Only these keys are accepted in a request-supplied sample set. Anything else is
+# rejected, so a caller cannot smuggle a name, phone number, e-mail address,
+# identity number or any other personal field into the preview.
+ALLOWED_SAMPLE_FIELDS = frozenset({
+    "contract_id",
+    "staff_id",
+    "amount_fen",
+    "paid_at",
+    "channel",
+    "member_level",
+})
+
+
 @dataclass
 class SampleRecord:
     """A fabricated payment record supplied by the caller.
@@ -108,6 +121,12 @@ def parse_sample_set(raw: list[dict] | None, now: datetime | None = None) -> lis
     for index, row in enumerate(raw):
         if not isinstance(row, dict):
             raise ValueError(f"sample_set[{index}] 必须是对象")
+        extra = sorted(set(row) - ALLOWED_SAMPLE_FIELDS)
+        if extra:
+            raise ValueError(
+                f"sample_set[{index}] 含不允许的字段 {extra}；"
+                "样例集只接受虚构的交易字段，不接受任何个人信息字段"
+            )
         try:
             contract_id = str(row["contract_id"])
             staff_id = str(row["staff_id"])

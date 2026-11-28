@@ -9,7 +9,9 @@ paths:
       tags:
       - commission
       summary: 提成规则版本对比与影响预估
-      description: 按 item_code 对齐两个版本，返回 added/removed/changed/priority_changed 与 impact_preview。impact_preview 默认读取最近 N 天回款记录；POST 可用 sample_set 传入虚构样例集。试算全程在内存中进行，不写入 comm_calc_record。
+      description: 按 item_code 对齐两个版本，返回 added/removed/changed/priority_changed 与
+        impact_preview。impact_preview 默认读取最近 N 天回款记录；POST 可用 sample_set 传入虚构样例集。试算全程在内存中进行，不写入
+        comm_calc_record。
       operationId: versions_diff_api_admin_commission_versions_diff_get
       parameters:
       - name: base
@@ -45,7 +47,9 @@ paths:
       tags:
       - commission
       summary: 提成规则版本对比与影响预估
-      description: 按 item_code 对齐两个版本，返回 added/removed/changed/priority_changed 与 impact_preview。impact_preview 默认读取最近 N 天回款记录；POST 可用 sample_set 传入虚构样例集。试算全程在内存中进行，不写入 comm_calc_record。
+      description: 按 item_code 对齐两个版本，返回 added/removed/changed/priority_changed 与
+        impact_preview。impact_preview 默认读取最近 N 天回款记录；POST 可用 sample_set 传入虚构样例集。试算全程在内存中进行，不写入
+        comm_calc_record。
       operationId: versions_diff_with_sample_api_admin_commission_versions_diff_post
       requestBody:
         required: true
@@ -107,6 +111,19 @@ components:
         field:
           type: string
           title: Field
+        section:
+          type: string
+          title: Section
+          default: line
+        path:
+          type: string
+          title: Path
+          default: ''
+        tier_index:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Tier Index
         before:
           title: Before
         after:
@@ -119,6 +136,19 @@ components:
       required:
       - field
       title: FieldChange
+      description: 'One changed column.
+
+
+        ``field`` is the rule-table column name and matches the database column:
+
+        ``from_cents``, ``rate_bp``, ``discount_factor``, ``cap_fen``,
+
+        ``alloc_ratio``, or ``conditions.<key>``. ``section`` says which part of the
+
+        rule row it belongs to, ``path`` locates it precisely, and ``tier_index``
+        is
+
+        set only for tiered columns so the exact tier is never ambiguous.'
     HTTPValidationError:
       properties:
         detail:
@@ -265,13 +295,21 @@ components:
           type: string
           title: Member Level
           default: ''
+      additionalProperties: false
       type: object
       required:
       - contract_id
       - staff_id
       - amount_fen
       title: SamplePaymentIn
-      description: One fabricated payment record supplied with the request.
+      description: 'One fabricated payment record supplied with the request.
+
+
+        Only these six transaction fields exist. ``extra="forbid"`` makes any other
+
+        key a 422, so a name, phone number, e-mail address or any other personal
+
+        field cannot enter the preview through the request body at all.'
     TierPayload:
       properties:
         tier_index:
@@ -343,7 +381,8 @@ components:
       - base
       - target
       title: VersionDiffRequest
-      description: Request body for the POST variant, which accepts a fabricated sample set.
+      description: Request body for the POST variant, which accepts a fabricated sample
+        set.
     VersionDiffResponse:
       properties:
         base_version:
@@ -407,4 +446,3 @@ components:
       - name
       - rule_table_id
       title: VersionRef
-

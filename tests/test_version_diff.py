@@ -23,7 +23,12 @@ def test_changed_lists_rate_bp_before_and_after(client, db_session):
     assert entry["item_code"] == "ITEM-A"
     assert len(entry["changes"]) == 1
     change = entry["changes"][0]
-    assert change["field"] == "tiers[2].rate_bp"
+    # The field name is the rule-table column name; the tier is spelled out
+    # separately so no caller has to parse an index out of a name.
+    assert change["field"] == "rate_bp"
+    assert change["section"] == "tier"
+    assert change["tier_index"] == 2
+    assert change["path"] == "tiers[2].rate_bp"
     assert change["before"] == 500
     assert change["after"] == 700
     assert change["before_display"] == "5.00%"

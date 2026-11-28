@@ -3,7 +3,7 @@
 会员空间平台 · 提成规则表模块。实现 `GET /api/admin/commission/versions/diff?base={vid1}&target={vid2}`（另有 `POST` 同路径，接受 `sample_set` 虚构样例集），返回两个规则版本之间的四类差异（added / removed / changed / priority_changed）与影响预估（impact_preview）。
 
 - 差异按 `item_code` 对齐：base 有 target 无为 removed，target 有 base 无为 added，两边都有且字段不同为 changed，字段值相同但 priority 顺序不同为 priority_changed。
-- changed 逐字段列出前后值，字段名与规则表列名一致：`conditions.<key>`、`tiers[<档位>].from_cents`、`tiers[<档位>].rate_bp`、`discount_factor`、`cap_fen`、`alloc_ratio`。
+- changed 逐字段列出前后值，`field` 一律是规则表列名，与数据库列名逐字对应：`from_cents`、`rate_bp`、`discount_factor`、`cap_fen`、`alloc_ratio`、`conditions.<key>`。阶梯列另外给出 `section=tier`、`tier_index=<档位>` 与 `path=tiers[<档位>].rate_bp`，所以「第 2 档的 rate_bp」既有列名也有档位，调用方不需要解析数组下标。
 - impact_preview 用最近 90 天的回款记录（或请求中指定的虚构样例集）分别按两个版本试算，返回总额变化、受影响业务员数、受影响合同数。
 - **试算只在内存中进行，不写入 comm_calc_record，也不新增任何计算记录。**
 - 金额字段同时返回分值与格式化展示值。所有金额以「分」存整数。
@@ -59,7 +59,17 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8137
 
 接口文档：`http://127.0.0.1:8137/docs`；OpenAPI 描述见仓库内 `openapi.yaml`。
 
-### 1.5 灌入演示数据并试算（可选，用于人工复核）
+### 1.5 样例集（sample_set）的数据规则
+
+`POST /api/admin/commission/versions/diff` 允许在没有真实回款数据时直接传入一批**虚构**交易记录用于试算。为防止该入口被用来夹带个人信息，样例集的字段是白名单，只有这 6 个交易字段可用：
+
+`contract_id`、`staff_id`、`amount_fen`、`paid_at`、`channel`、`member_level`
+
+- 请求体中任何其他键（例如 `customer_name`、`phone`、`email`、`id_card`）都会在 Pydantic 层被 `extra="forbid"` 拒绝，返回 HTTP 422，不会进入试算。
+- 服务层 `parse_sample_set` 用同一份白名单 `ALLOWED_SAMPLE_FIELDS` 再校验一次，逐条报出被拒绝的字段名，避免绕过 schema 直接调用服务。
+- 样例集只在内存中参与计算，不落库；用 `tests/test_sample_set.py` 中的用例即可复现上述拒绝行为。
+
+### 1.6 灌入演示数据并试算（可选，用于人工复核）
 
 ```bash
 python seed_demo.py
@@ -67,7 +77,7 @@ python seed_demo.py
 
 预期：终端打印 `base_version_id` / `target_version_id` / `other_table_version_id` 等演示数据标识，并生成 `demo-ids.json`。演示数据全部为虚构样例，不涉及任何真实主体。
 
-### 1.6 一键复现全部证据
+### 1.7 一键复现全部证据
 
 ```bash
 bash scripts/make_reports.sh   # 重跑全部测试并重写 reports/*.txt
@@ -80,14 +90,14 @@ bash scripts/smoke.sh          # 起真实 uvicorn + curl 端到端冒烟，写 
 
 1. 用 `tests/helpers.py` 构造同一规则表的两个版本：base 的 `ITEM-A` 第二档 `rate_bp` 为 500，target 的 `ITEM-A` 第二档 `rate_bp` 为 700，其余字段一致。
 2. 执行：`python -m pytest tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after -v`
-3. 应看到：用例 PASSED；断言 changed 中恰有一条 `item_code=ITEM-A`，其 `changes` 唯一一项为 `field=tiers[2].rate_bp`、`before=500`、`after=700`、`before_display=5.00%`、`after_display=7.00%`。
+3. 应看到：用例 PASSED；断言 changed 中恰有一条 `item_code=ITEM-A`，其 `changes` 唯一一项的 `field` 为规则表列名 `rate_bp`（不是数组下标写法），并同时给出 `section=tier`、`tier_index=2`、`path=tiers[2].rate_bp` 指明是哪一档；`before=500`、`after=700`、`before_display=5.00%`、`after_display=7.00%`。
 4. 证据：`reports/ac1-diff.txt`（6 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言）。
 
 ### AC2 impact_preview 执行前后 comm_calc_record 行数不变
 
 1. 在同一数据库中预先写入一条 `comm_calc_record`，并准备 90 天内的回款记录。
 2. 执行：`python -m pytest tests/test_impact_preview.py tests/test_sample_set.py -v`
-3. 应看到：7 passed；`test_impact_preview_does_not_write_records` 断言接口调用前后 `count_comm_calc_records` 均为 1；`test_sample_set_never_writes_calc_records` 对 POST 样例集路径再做一次同样断言；同文件另断言受影响业务员数/合同数与手工计算一致、只取最近 90 天记录。
+3. 应看到：9 passed；`test_impact_preview_does_not_write_records` 断言接口调用前后 `count_comm_calc_records` 均为 1；`test_sample_set_never_writes_calc_records` 对 POST 样例集路径再做一次同样断言；同组另断言受影响业务员数/合同数与手工计算一致、只取最近 90 天记录，以及 `sample_set` 只接受 6 个虚构交易字段（`contract_id`/`staff_id`/`amount_fen`/`paid_at`/`channel`/`member_level`），携带 `customer_name`、`phone`、`email`、`id_card` 等个人信息字段一律 422。
 4. 真机复核：`bash scripts/smoke.sh` 打印 `row_count_before: 1` 与 `row_count_after: 1`。
 5. 证据：`reports/ac2-impact.txt`、`reports/live-smoke.txt`。
 
@@ -104,7 +114,7 @@ bash scripts/smoke.sh          # 起真实 uvicorn + curl 端到端冒烟，写 
 bash scripts/smoke.sh
 ```
 
-脚本会灌演示数据、起 uvicorn、并依次 curl：`/health` → GET diff（含 `tiers[2].rate_bp` 500→700 与 cap_fen 50000→80000）→ POST diff（样例集路径）→ 跨规则表 diff（422，detail 含两个规则表 id）→ 缺参（422）→ 调用前后 comm_calc_record 行数。证据：`reports/live-smoke.txt`。
+脚本会灌演示数据、起 uvicorn、并依次 curl：`/health` → GET diff（`changed` 含 `field=cap_fen` 50000→80000 与 `field=rate_bp`、`tier_index=2`、`path=tiers[2].rate_bp` 500→700）→ POST diff（样例集路径）→ 跨规则表 diff（422，detail 含两个规则表 id）→ 缺参（422）→ 调用前后 comm_calc_record 行数。证据：`reports/live-smoke.txt`。
 
 ## 三、实测数字
 
@@ -112,12 +122,12 @@ bash scripts/smoke.sh
 
 - Python 3.11.9；pytest 9.2.0；FastAPI 0.136.1；SQLAlchemy 2.0.49；Pydantic 2.14.4；Alembic 1.18.4
 - 测试文件数：5（`tests/test_version_diff.py`、`tests/test_impact_preview.py`、`tests/test_sample_set.py`、`tests/test_diff_validation.py`、`tests/test_amount_format.py`）
-- 测试用例数：16（3 + 3 + 4 + 3 + 3）
-- 全量测试结果：`16 passed, 1 warning`，退出码 0（`reports/pytest-commission-diff.txt`）
-- 按验收标准分组：AC1 组 `6 passed`；AC2 组 `7 passed`；AC3 组 `3 passed`
-- 证据文件行数：`reports/ac1-diff.txt` 33 行、`reports/ac2-impact.txt` 34 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 43 行、`reports/live-smoke.txt` 28 行、`reports/alembic-check.txt` 25 行
+- 测试用例数：18（3 + 3 + 6 + 3 + 3）
+- 全量测试结果：`18 passed, 1 warning`，退出码 0（`reports/pytest-commission-diff.txt`）
+- 按验收标准分组：AC1 组 `6 passed`；AC2 组 `9 passed`；AC3 组 `3 passed`
+- 证据文件行数：`reports/ac1-diff.txt` 33 行、`reports/ac2-impact.txt` 36 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 45 行、`reports/live-smoke.txt` 28 行、`reports/alembic-check.txt` 25 行
 - 迁移：`alembic upgrade head` 建出 6 张业务表 + `alembic_version`，退出码 0
-- 源码规模：`app/` 与 `tests/` 合计 1319 行 Python
+- 源码规模：`app/` 917 行 + `tests/` 500 行 = 1417 行 Python
 
 ## 四、对接点（与其他工单 / 数据表的衔接）
 
@@ -156,7 +166,7 @@ seed_demo.py                    演示数据灌入脚本（虚构数据）
 
 | 买方验收标准 | 实现位置 | 验证 |
 | --- | --- | --- |
-| 修改一条规则行第二档 rate_bp 后，changed 中精确列出该字段的前后值 | `rule_matcher.compare_line` 对 `tiers[2].rate_bp` 生成 before/after | `tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after` |
+| 修改一条规则行第二档 rate_bp 后，changed 中精确列出该字段的前后值 | `rule_matcher.compare_line` 以列名 `rate_bp` 生成 before/after，并用 `tier_index`/`path` 指明是第 2 档 | `tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after` |
 | impact_preview 执行前后 comm_calc_record 行数不变 | `impact_preview.compute_impact_preview` 仅内存计算，不写库 | `tests/test_impact_preview.py::test_impact_preview_does_not_write_records`、`tests/test_sample_set.py::test_sample_set_never_writes_calc_records` |
 | 不同规则表的版本对比返回 422 | `diff_service.build_diff` 校验 `rule_table_id` 一致，否则抛 422 | `tests/test_diff_validation.py::test_different_rule_tables_return_422` |
 
@@ -166,10 +176,12 @@ seed_demo.py                    演示数据灌入脚本（虚构数据）
 python -m pytest -v
 ```
 
-预期：`16 passed`，退出码 0。
+预期：`18 passed`，退出码 0。
 
 ## 八、数据与保密
 
 - 全部测试与演示数据均为虚构样例，不包含任何真实个人信息或企业信息。
+- 样例集入口按字段白名单强制：`sample_set` 只接受 `contract_id`、`staff_id`、`amount_fen`、`paid_at`、`channel`、`member_level` 六个交易字段，其余键（姓名、电话、邮箱、证件号等）在 schema 层 `extra="forbid"` 直接 422，服务层 `ALLOWED_SAMPLE_FIELDS` 再校验一次，因此接口无法被用来承载或回传个人信息。
 - 仓库与交付物中不出现客户名称。
 - 配置与密钥只从环境变量读取，示例连接串中的口令以占位符表示。
+- 交付前的密钥扫描：`python scripts/secret_scan.py`，对 `git ls-files` 与 HEAD 全历史各扫 6 类口令模式，`tree_hits: 0`、`history_hits: 0`，退出码 0。

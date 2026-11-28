@@ -19,7 +19,9 @@ run() {
 run reports/ac1-diff.txt "AC1 changed lists before/after value of the modified tier rate_bp" tests/test_version_diff.py tests/test_amount_format.py
 run reports/ac2-impact.txt "AC2 impact_preview leaves comm_calc_record row count unchanged" tests/test_impact_preview.py tests/test_sample_set.py
 run reports/ac3-validation.txt "AC3 cross-rule-table comparison returns 422" tests/test_diff_validation.py
-run reports/pytest-commission-diff.txt "Full suite" .
+# Collect the project tests only: a local clean/ clone and any stray reports/
+# copies must not be picked up, or pytest aborts on a duplicate tests package.
+run reports/pytest-commission-diff.txt "Full suite" tests
 
 echo "--- summary ---"
 grep -hE "^(=+ )?[0-9]+ (passed|failed)" reports/*.txt || true

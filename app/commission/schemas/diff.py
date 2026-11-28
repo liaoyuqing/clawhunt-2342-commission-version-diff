@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 def fen_to_display(fen: int) -> str:
@@ -46,7 +46,19 @@ class RuleLinePayload(BaseModel):
 
 
 class FieldChange(BaseModel):
+    """One changed column.
+
+    ``field`` is the rule-table column name and matches the database column:
+    ``from_cents``, ``rate_bp``, ``discount_factor``, ``cap_fen``,
+    ``alloc_ratio``, or ``conditions.<key>``. ``section`` says which part of the
+    rule row it belongs to, ``path`` locates it precisely, and ``tier_index`` is
+    set only for tiered columns so the exact tier is never ambiguous.
+    """
+
     field: str
+    section: str = "line"
+    path: str = ""
+    tier_index: Optional[int] = None
     before: Any = None
     after: Any = None
     before_display: Any = None
@@ -85,7 +97,14 @@ class VersionRef(BaseModel):
 
 
 class SamplePaymentIn(BaseModel):
-    """One fabricated payment record supplied with the request."""
+    """One fabricated payment record supplied with the request.
+
+    Only these six transaction fields exist. ``extra="forbid"`` makes any other
+    key a 422, so a name, phone number, e-mail address or any other personal
+    field cannot enter the preview through the request body at all.
+    """
+
+    model_config = ConfigDict(extra="forbid")
 
     contract_id: str
     staff_id: str

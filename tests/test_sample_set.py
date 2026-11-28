@@ -73,3 +73,41 @@ def test_parse_sample_set_rejects_missing_field():
     with pytest.raises(ValueError) as excinfo:
         parse_sample_set([{"staff_id": "S9", "amount_fen": 100}])
     assert "contract_id" in str(excinfo.value)
+
+
+def test_sample_set_rejects_personal_fields(client, db_session):
+    """A sample set may only carry transaction fields.
+
+    A caller cannot smuggle a customer name, phone number, e-mail address or
+    identity number into the preview: those keys are outside the allow-list, so
+    the schema rejects the request with 422 before any rule runs.
+    """
+    _, base, target = _two_versions(db_session)
+    for extra_key in ("customer_name", "phone", "email", "id_card"):
+        resp = client.post(DIFF_URL, json={
+            "base": base.id,
+            "target": target.id,
+            "sample_set": [{
+                "contract_id": "C-S1",
+                "staff_id": "S-S1",
+                "amount_fen": 100000,
+                extra_key: "placeholder-value",
+            }],
+        })
+        assert resp.status_code == 422, (extra_key, resp.text)
+
+
+def test_parse_sample_set_rejects_personal_fields():
+    """The service-level parser enforces the same allow-list as the schema."""
+    import pytest
+
+    from app.commission.services.impact_preview import parse_sample_set
+
+    with pytest.raises(ValueError) as excinfo:
+        parse_sample_set([{
+            "contract_id": "C-S1",
+            "staff_id": "S-S1",
+            "amount_fen": 100000,
+            "customer_name": "placeholder",
+        }])
+    assert "customer_name" in str(excinfo.value)
