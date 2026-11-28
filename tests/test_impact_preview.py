@@ -1,6 +1,8 @@
 """AC2: impact_preview is read-only and reports staff/contract impact."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from pydantic import ValidationError
 
@@ -48,6 +50,9 @@ def test_impact_preview_counts_staff_and_contracts(client, db_session):
     assert preview["target_total_fen"] == 12500
     assert preview["total_delta_fen"] == 5000
     assert preview["total_delta_display"] == "50.00 元"
+    # The response really does carry the affected party counts the AC names.
+    assert preview["affected_staff_count"] == 2
+    assert preview["affected_contract_count"] == 3
     assert preview["affected_staff_count"] == 2
     assert preview["affected_contract_count"] == 3
 
@@ -148,3 +153,35 @@ def test_non_positive_configured_window_returns_422(client, db_session, monkeypa
     resp = client.get(DIFF_URL, params={"base": base.id, "target": target.id})
     assert resp.status_code == 422, resp.text
     assert "window_days" in resp.json()["detail"]
+
+
+def test_aware_paid_at_is_compared_against_a_naive_utc_cutoff():
+    """An aware timestamp must not blow up or silently drop out of the window.
+
+    The database convention is naive UTC; a driver that hands back an aware
+    value is normalised to naive UTC before the comparison, so the same record
+    is either counted or not counted for the same reason on every backend.
+    """
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    from app.commission.services.impact_preview import SampleRecord, compute_impact_preview
+
+    records = [
+        SampleRecord(
+            amount_fen=100000,
+            paid_at=datetime.now(timezone.utc) - timedelta(days=1),
+            contract_id="C1",
+            staff_id="S1",
+        ),
+    ]
+    # base -> 3%, target -> 5%: a single tier, no conditions, so both lines match.
+    base_line = SimpleNamespace(priority=1, discount_factor=1.0, cap_fen=None, alloc_ratio=1.0, conditions={})
+    target_line = SimpleNamespace(priority=1, discount_factor=1.0, cap_fen=None, alloc_ratio=1.0, conditions={})
+    base_tiers = [SimpleNamespace(from_cents=0, rate_bp=300)]
+    target_tiers = [SimpleNamespace(from_cents=0, rate_bp=500)]
+    preview = compute_impact_preview({"ITEM-A": (base_line, base_tiers)},
+                                     {"ITEM-A": (target_line, target_tiers)},
+                                     records, window_days=90)
+    assert preview["record_count"] == 1
+    assert preview["base_total_fen"] == 3000
+    assert preview["target_total_fen"] == 5000

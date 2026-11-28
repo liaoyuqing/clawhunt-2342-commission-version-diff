@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Iterable
 
+from app.commission.models.base import as_utc_naive, utcnow
 from app.commission.schemas.diff import fen_to_display
 from app.commission.services.commission_calculator import compute_commission_fen
 
@@ -102,7 +103,7 @@ def compute_impact_preview(
         # A non-positive window would put the cutoff in the future and silently
         # drop every record, yielding a misleading empty preview. Refuse it.
         raise ValueError(f"window_days 必须为正整数，收到 {window_days}")
-    now = now or datetime.utcnow()
+    now = as_utc_naive(now) if now is not None else utcnow()
     cutoff = now - timedelta(days=window_days)
 
     base_total_fen = 0
@@ -114,7 +115,7 @@ def compute_impact_preview(
 
     for record in payment_records:
         paid_at = getattr(record, "paid_at", None)
-        if paid_at is None or paid_at < cutoff:
+        if paid_at is None or as_utc_naive(paid_at) < cutoff:
             continue
         used_records += 1
         base_amount = _calc_for_record(base_lines, record)
@@ -150,7 +151,7 @@ def parse_sample_set(raw: list[dict] | None, now: datetime | None = None) -> lis
         raise ValueError(
             f"sample_set 最多 {MAX_SAMPLE_ROWS} 行，收到 {len(raw)} 行"
         )
-    now = now or datetime.utcnow()
+    now = as_utc_naive(now) if now is not None else utcnow()
     records: list[SampleRecord] = []
     for index, row in enumerate(raw):
         if not isinstance(row, dict):

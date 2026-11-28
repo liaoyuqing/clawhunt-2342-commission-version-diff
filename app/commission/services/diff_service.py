@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.commission.models.base import utcnow
 from app.core.config import get_settings
 from app.commission.repo.commission_calc_record_repo import iter_payment_records
 from app.commission.repo.rule_version_repo import get_version, load_lines_with_tiers
@@ -71,7 +72,7 @@ def build_diff(
     else:
         # The window is streamed, never loaded as one list: a tenant with a very
         # large collection history still gets a bounded, predictable answer.
-        cutoff = datetime.utcnow() - timedelta(days=window_days)
+        cutoff = utcnow() - timedelta(days=window_days)
         payment_records = iter_payment_records(
             db,
             cutoff,
