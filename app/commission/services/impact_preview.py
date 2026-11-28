@@ -37,9 +37,16 @@ MAX_SAMPLE_ROWS = 500
 # carried into the in-memory calculation.
 MAX_LABEL_LEN = 64
 
+# Upper bound for one fabricated payment amount, in cents (10 billion yuan).
+# Keeps the in-memory totals far away from any overflow while still allowing
+# realistic preview values.
+MAX_AMOUNT_FEN = 1_000_000_000_000
+
 
 def _clean_label(name: str, raw: Any, index: int) -> str:
-    text = str(raw if raw is not None else "").strip()
+    if raw is not None and not isinstance(raw, str):
+        raise ValueError(f"sample_set[{index}].{name} 必须是字符串，收到 {type(raw).__name__}")
+    text = (raw or "").strip()
     if len(text) > MAX_LABEL_LEN:
         raise ValueError(
             f"sample_set[{index}].{name} 超过 {MAX_LABEL_LEN} 个字符"
@@ -163,12 +170,19 @@ def parse_sample_set(raw: list[dict] | None, now: datetime | None = None) -> lis
                 "样例集只接受虚构的交易字段，不接受任何个人信息字段，"
                 "也不接受 contract_id / staff_id 这类标识字段"
             )
-        try:
-            amount_fen = int(row["amount_fen"])
-        except KeyError as exc:
-            raise ValueError(f"sample_set[{index}] 缺少字段 {exc.args[0]}") from exc
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"sample_set[{index}] 字段类型不合法") from exc
+        if "amount_fen" not in row:
+            raise ValueError(f"sample_set[{index}] 缺少字段 amount_fen")
+        amount_fen = row["amount_fen"]
+        # Strict integer type: a str, float or bool would either raise deep in
+        # the calculator or be silently truncated, so refuse it here instead.
+        if isinstance(amount_fen, bool) or not isinstance(amount_fen, int):
+            raise ValueError(
+                f"sample_set[{index}].amount_fen 必须是整数分，收到 {type(amount_fen).__name__}"
+            )
+        if amount_fen < 0 or amount_fen > MAX_AMOUNT_FEN:
+            raise ValueError(
+                f"sample_set[{index}].amount_fen 超出 [0, {MAX_AMOUNT_FEN}]"
+            )
         paid_at_raw = row.get("paid_at")
         if paid_at_raw in (None, ""):
             paid_at = now

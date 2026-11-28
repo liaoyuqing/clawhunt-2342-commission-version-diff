@@ -154,3 +154,55 @@ def test_parse_sample_set_caps_label_length():
     with pytest.raises(ValueError) as excinfo:
         parse_sample_set([{"amount_fen": 100, "member_level": "x" * 65}])
     assert "64" in str(excinfo.value)
+
+
+def test_parse_sample_set_rejects_string_amount():
+    """A string amount is refused at the boundary, never coerced to an int."""
+    with pytest.raises(ValueError) as excinfo:
+        parse_sample_set([{"amount_fen": "500"}])
+    assert "amount_fen" in str(excinfo.value)
+
+
+def test_parse_sample_set_rejects_float_and_bool_amount():
+    for bad in (500.5, True, None):
+        with pytest.raises(ValueError) as excinfo:
+            parse_sample_set([{"amount_fen": bad}])
+        assert "amount_fen" in str(excinfo.value)
+
+
+def test_parse_sample_set_rejects_out_of_range_amount():
+    with pytest.raises(ValueError) as excinfo:
+        parse_sample_set([{"amount_fen": -1}])
+    assert "amount_fen" in str(excinfo.value)
+    with pytest.raises(ValueError) as excinfo:
+        parse_sample_set([{"amount_fen": 1_000_000_000_001}])
+    assert "amount_fen" in str(excinfo.value)
+
+
+def test_parse_sample_set_rejects_non_string_label():
+    with pytest.raises(ValueError) as excinfo:
+        parse_sample_set([{"amount_fen": 100, "channel": 3}])
+    assert "channel" in str(excinfo.value)
+
+
+def test_api_rejects_string_amount_with_422(client, db_session):
+    """A string amount never reaches the calculator: the request is a 422."""
+    _, base, target = _two_versions(db_session)
+    resp = client.post(DIFF_URL, json={
+        "base": base.id,
+        "target": target.id,
+        "sample_set": [{"amount_fen": "500"}],
+    })
+    assert resp.status_code == 422, resp.text
+
+
+def test_api_rejects_bad_paid_at_with_422(client, db_session):
+    _, base, target = _two_versions(db_session)
+    resp = client.post(DIFF_URL, json={
+        "base": base.id,
+        "target": target.id,
+        "sample_set": [{"amount_fen": 100, "paid_at": "not-a-date"}],
+    })
+    assert resp.status_code == 422, resp.text
+    assert "paid_at" in resp.text
+

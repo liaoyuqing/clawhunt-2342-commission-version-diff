@@ -141,7 +141,9 @@ class SamplePaymentIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    amount_fen: int
+    # strict=True keeps a string such as "500" (or 500.5) out at the boundary:
+    # the in-memory calculator only ever sees a real integer number of cents.
+    amount_fen: int = Field(strict=True)
     paid_at: Optional[str] = None
     channel: str = ""
     member_level: str = ""
