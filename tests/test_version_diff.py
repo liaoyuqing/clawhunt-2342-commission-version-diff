@@ -116,5 +116,9 @@ def test_priority_change_is_reported_even_when_a_field_also_changes(client, db_s
     assert reordered["ITEM-A"]["after_priority"] == 2
     assert reordered["ITEM-C"]["before_priority"] == 3
     assert reordered["ITEM-C"]["after_priority"] == 1
+    # The flag tells a caller that this reordered line also carries a value
+    # change, so the two buckets stay non-duplicating but unambiguous.
+    assert reordered["ITEM-A"]["also_value_changed"] is False
+    assert reordered["ITEM-C"]["also_value_changed"] is True
     # ITEM-A only moved: it must not be reported as a value change.
     assert "ITEM-A" not in {row["item_code"] for row in body["changed"]}

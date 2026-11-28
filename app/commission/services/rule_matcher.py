@@ -163,6 +163,10 @@ def align_versions(base_lines: dict, target_lines: dict) -> dict:
                 "item_code": code,
                 "before_priority": base_line.priority,
                 "after_priority": target_line.priority,
+                # Says whether this reordered line also has a value change, so
+                # a caller reading only this bucket knows to look it up in
+                # changed too. The two buckets never duplicate a line.
+                "also_value_changed": bool(changes),
             })
 
     return {

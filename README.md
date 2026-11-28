@@ -2,7 +2,7 @@
 
 会员空间平台 · 提成规则表模块。实现 `GET /api/admin/commission/versions/diff?base={vid1}&target={vid2}`（另有 `POST` 同路径，接受 `sample_set` 虚构样例集），返回两个规则版本之间的四类差异（added / removed / changed / priority_changed）与影响预估（impact_preview）。
 
-- 差异按 `item_code` 对齐：base 有 target 无为 removed，target 有 base 无为 added，两边都有且字段不同为 changed，字段值相同但 priority 顺序不同为 priority_changed。
+- 差异按 `item_code` 对齐：base 有 target 无为 removed，target 有 base 无为 added，两边都有且业务字段不同为 changed。`priority` 顺序变化是独立维度，单独进 priority_changed，每项带 `also_value_changed` 说明该行是否同时有值改动；两个桶内部都不重复条目，跨桶关联靠这个布尔位给出，所以 changed 只回答「值有没有变」、priority_changed 只回答「顺序有没有变」。
 - changed 逐字段列出前后值，`field` 一律是规则表列名，与数据库列名逐字对应：`from_cents`、`rate_bp`、`discount_factor`、`cap_fen`、`alloc_ratio`、`conditions.<key>`。阶梯列另外给出 `section=tier`、`tier_index=<档位>` 与 `path=tiers[<档位>].rate_bp`，所以「第 2 档的 rate_bp」既有列名也有档位，调用方不需要解析数组下标。
 - impact_preview 用最近 90 天的回款记录（或请求中指定的虚构样例集）分别按两个版本试算，返回总额变化、受影响业务员数、受影响合同数。
 - **试算只在内存中进行，不写入 comm_calc_record，也不新增任何计算记录。**
@@ -94,7 +94,7 @@ bash scripts/smoke.sh          # 起真实 uvicorn + curl 端到端冒烟，写 
 1. 用 `tests/helpers.py` 构造同一规则表的两个版本：base 的 `ITEM-A` 第二档 `rate_bp` 为 500，target 的 `ITEM-A` 第二档 `rate_bp` 为 700，其余字段一致。
 2. 执行：`python -m pytest tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after -v`
 3. 应看到：用例 PASSED；断言 changed 中恰有一条 `item_code=ITEM-A`，其 `changes` 唯一一项的 `field` 为规则表列名 `rate_bp`（不是数组下标写法），并同时给出 `section=tier`、`tier_index=2`、`path=tiers[2].rate_bp` 指明是哪一档；`before=500`、`after=700`、`before_display=5.00%`、`after_display=7.00%`。
-4. 证据：`reports/ac1-diff.txt`（7 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言，以及「只改顺序也进 priority_changed、字段改动与顺序改动同时发生时两个桶都出现」的用例）。
+4. 证据：`reports/ac1-diff.txt`（7 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言，以及「只改顺序只进 priority_changed、值与顺序同时改动时两桶各有条目且 `also_value_changed` 为 true」的用例）。
 
 ### AC2 impact_preview 执行前后 comm_calc_record 行数不变
 

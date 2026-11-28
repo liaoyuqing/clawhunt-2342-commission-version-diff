@@ -72,9 +72,20 @@ class ChangedLine(BaseModel):
 
 
 class PriorityChangedLine(BaseModel):
+    """A line whose position in the evaluation order changed.
+
+    The two buckets are independent dimensions keyed by item_code:
+    ``changed`` answers "did any business value change"; ``priority_changed``
+    answers "did the order change". ``also_value_changed`` says whether this
+    reordered line also has a value change, so a caller reading only this
+    bucket knows it must look the line up in changed as well. No line is
+    duplicated inside either bucket.
+    """
+
     item_code: str
     before_priority: int
     after_priority: int
+    also_value_changed: bool = False
 
 
 class ImpactPreview(BaseModel):

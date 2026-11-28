@@ -214,12 +214,30 @@ components:
         after_priority:
           type: integer
           title: After Priority
+        also_value_changed:
+          type: boolean
+          title: Also Value Changed
+          default: false
       type: object
       required:
       - item_code
       - before_priority
       - after_priority
       title: PriorityChangedLine
+      description: 'A line whose position in the evaluation order changed.
+
+
+        The two buckets are independent dimensions keyed by item_code:
+
+        ``changed`` answers "did any business value change"; ``priority_changed``
+
+        answers "did the order change". ``also_value_changed`` says whether this
+
+        reordered line also has a value change, so a caller reading only this
+
+        bucket knows it must look the line up in changed as well. No line is
+
+        duplicated inside either bucket.'
     RuleLinePayload:
       properties:
         item_code:
