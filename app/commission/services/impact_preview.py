@@ -37,6 +37,12 @@ MAX_SAMPLE_ROWS = 500
 # carried into the in-memory calculation.
 MAX_LABEL_LEN = 64
 
+# The preview window is bounded on both sides. A zero or negative window would
+# put the cutoff in the future (an empty, misleading preview); an unbounded one
+# would let a caller ask for decades of history. 10 years is far beyond any real
+# impact review, and the row count is additionally capped by max_records.
+MAX_WINDOW_DAYS = 3660
+
 # Upper bound for one fabricated payment amount, in cents (10 billion yuan).
 # Keeps the in-memory totals far away from any overflow while still allowing
 # realistic preview values.
@@ -110,6 +116,12 @@ def compute_impact_preview(
         # A non-positive window would put the cutoff in the future and silently
         # drop every record, yielding a misleading empty preview. Refuse it.
         raise ValueError(f"window_days 必须为正整数，收到 {window_days}")
+    if window_days > MAX_WINDOW_DAYS:
+        # An enormous window is a request for an unbounded read. Refuse it up
+        # front instead of pulling an arbitrarily large slice of history.
+        raise ValueError(
+            f"window_days 不得超过 {MAX_WINDOW_DAYS}，收到 {window_days}"
+        )
     now = as_utc_naive(now) if now is not None else utcnow()
     cutoff = now - timedelta(days=window_days)
 

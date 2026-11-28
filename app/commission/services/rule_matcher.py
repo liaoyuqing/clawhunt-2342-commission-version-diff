@@ -119,11 +119,49 @@ def compare_line(
                 "after_display": after,
             })
 
+    def _content(tier: Any) -> tuple:
+        return (_norm(tier.from_cents), _norm(tier.rate_bp))
+
     base_by_index = {t.tier_index: t for t in base_tiers}
     target_by_index = {t.tier_index: t for t in target_tiers}
-    for index in sorted(set(base_by_index) | set(target_by_index)):
-        base_tier = base_by_index.get(index)
-        target_tier = target_by_index.get(index)
+
+    # Pass 1: pair up tiers that are IDENTICAL in content, even when their
+    # tier_index moved. Inserting a tier in the middle renumbers the tiers after
+    # it; without this pass every shifted tier would look like a value change.
+    unmatched_base = dict(base_by_index)
+    unmatched_target = dict(target_by_index)
+    for base_index in sorted(unmatched_base):
+        for target_index in sorted(unmatched_target):
+            if _content(unmatched_base[base_index]) == _content(unmatched_target[target_index]):
+                del unmatched_base[base_index]
+                del unmatched_target[target_index]
+                break
+
+    # Pass 2: whatever is left and sits at the same tier_index on both sides is
+    # a genuine column-level modification of that tier.
+    for index in sorted(set(unmatched_base) & set(unmatched_target)):
+        base_tier = unmatched_base.pop(index)
+        target_tier = unmatched_target.pop(index)
+        for sub_field in TIER_FIELDS:
+            before = getattr(base_tier, sub_field)
+            after = getattr(target_tier, sub_field)
+            if _norm(before) != _norm(after):
+                changes.append({
+                    "field": sub_field,
+                    "section": "tier",
+                    "path": f"tiers[tier_index={index}].{sub_field}",
+                    "tier_index": index,
+                    "before": before,
+                    "after": after,
+                    "before_display": _tier_display(sub_field, before),
+                    "after_display": _tier_display(sub_field, after),
+                })
+
+    # Pass 3: any tier with no counterpart at all is one structural add/remove
+    # carrying the whole tier, never a per-column value change.
+    for index in sorted(set(unmatched_base) | set(unmatched_target)):
+        base_tier = unmatched_base.get(index)
+        target_tier = unmatched_target.get(index)
         if base_tier is None or target_tier is None:
             # Structural add or removal of a whole tier. It is reported as ONE
             # tier-level change carrying the whole tier on both sides, not
@@ -144,20 +182,7 @@ def compare_line(
                 "after_display": _tier_snapshot(target_tier),
             })
             continue
-        for sub_field in TIER_FIELDS:
-            before = getattr(base_tier, sub_field) if base_tier is not None else None
-            after = getattr(target_tier, sub_field) if target_tier is not None else None
-            if _norm(before) != _norm(after):
-                changes.append({
-                    "field": sub_field,
-                    "section": "tier",
-                    "path": f"tiers[tier_index={index}].{sub_field}",
-                    "tier_index": index,
-                    "before": before,
-                    "after": after,
-                    "before_display": _tier_display(sub_field, before),
-                    "after_display": _tier_display(sub_field, after),
-                })
+        continue
     return changes
 
 

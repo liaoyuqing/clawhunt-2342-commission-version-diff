@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.commission.repo.commission_calc_record_repo import count_comm_calc_records
-from app.commission.services.impact_preview import compute_impact_preview
+from app.commission.services.impact_preview import MAX_WINDOW_DAYS, compute_impact_preview
 from app.core.config import Settings
 from tests.helpers import ORG, make_calc_record, make_line, make_payment, make_rule_table, make_version
 
@@ -118,6 +118,16 @@ def test_compute_impact_preview_rejects_non_positive_window():
         with pytest.raises(ValueError) as excinfo:
             compute_impact_preview({}, {}, [], window_days=bad)
         assert "window_days" in str(excinfo.value)
+
+
+def test_compute_impact_preview_rejects_a_huge_window():
+    """An unbounded window is a request for an arbitrarily large read; it is refused."""
+    with pytest.raises(ValueError) as excinfo:
+        compute_impact_preview({}, {}, [], window_days=MAX_WINDOW_DAYS + 1)
+    assert "window_days" in str(excinfo.value)
+    assert str(MAX_WINDOW_DAYS) in str(excinfo.value)
+    # The boundary itself is still accepted.
+    compute_impact_preview({}, {}, [], window_days=MAX_WINDOW_DAYS)
 
 
 def test_settings_reject_non_positive_window():
