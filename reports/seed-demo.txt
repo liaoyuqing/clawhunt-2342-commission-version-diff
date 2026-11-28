@@ -1,9 +1,9 @@
 {
-  "admin_token": "eyJleHAiOjE3OTU5NTIxNTAuOTc0MjUyNSwib3JnX2lkIjoib3JnLWRlbW8iLCJzaXRlX2lkIjoic2l0ZS1kZW1vIiwic3ViIjoiZGVtby1hZG1pbiJ9.qcdadQks0uwURdrmLWAmfGnZtREz1ik1Hmr_DDRte4M",
-  "other_org_token": "eyJleHAiOjE3OTU5NTIxNTAuOTc0MjUyNSwib3JnX2lkIjoib3JnLW90aGVyIiwic2l0ZV9pZCI6InNpdGUtb3RoZXIiLCJzdWIiOiJvdGhlci1hZG1pbiJ9.sIbtnHKE2gW5wcC4AhYincgqkPWcMRxCeoJcWnsS6Is",
-  "base_version_id": "65c1f683-e185-41b1-9451-5f5edb9be745",
-  "target_version_id": "7c0ca989-7c12-4601-aab7-e6fb863c8412",
-  "rule_table_id": "762ef29d-299d-4e78-8be5-40735445351a",
-  "other_table_version_id": "e136e94e-7ded-4301-a225-8fa3342b98f7",
-  "other_rule_table_id": "6b8359bd-f6c9-4324-83e7-31f20edeaeb5"
+  "admin_token": "<redacted: see demo-ids.json>",
+  "other_org_token": "<redacted: see demo-ids.json>",
+  "base_version_id": "dc3b9a25-6c35-4c0c-a7bf-c30fbe22ce0e",
+  "target_version_id": "e0db66b3-7e76-45a1-8e1d-5a873d08004b",
+  "rule_table_id": "a285b55b-61de-4228-8942-2d01c7dece5f",
+  "other_table_version_id": "d4ba5f89-2bc8-40c8-9982-aa7a7a50c45b",
+  "other_rule_table_id": "6aeb7f09-24e7-4a44-87f3-3d84bec71c8e"
 }

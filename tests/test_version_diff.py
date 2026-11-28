@@ -244,3 +244,31 @@ def test_same_column_changed_in_two_tiers_is_never_lost(client, db_session):
     assert [c["before"] for c in entry["rate_bp"]] == [300, 500]
     assert [c["after"] for c in entry["rate_bp"]] == [400, 700]
     assert "rate_bp_all" not in entry
+
+def test_same_tier_count_is_compared_positionally_not_by_content(client, db_session):
+    """Equal tier counts -> compare tier 1 vs 1, 2 vs 2 by tier_index.
+
+    Content pairing is only a repair for renumbering, which can only happen
+    when the tier COUNT changes. With an unchanged count the two sides are
+    compared position by position, so swapping two tiers' rates is reported as
+    two changed values instead of collapsing into "no change".
+    """
+    table = make_rule_table(db_session, "table-a")
+    base = make_version(db_session, table.id, 1, "v1")
+    target = make_version(db_session, table.id, 2, "v2")
+    make_line(db_session, table.id, base.id, "ITEM-A", tiers=[(0, 100), (100000, 200)])
+    make_line(db_session, table.id, target.id, "ITEM-A", tiers=[(0, 200), (100000, 100)])
+
+    resp = client.get(DIFF_URL, params={"base": base.id, "target": target.id})
+    assert resp.status_code == 200, resp.text
+    entry = resp.json()["changed"][0]
+    tier_changes = [c for c in entry["changes"] if c.get("section") == "tier"]
+    assert [c["path"] for c in tier_changes] == [
+        "tiers[tier_index=1].rate_bp",
+        "tiers[tier_index=2].rate_bp",
+    ]
+    assert [c["before"] for c in tier_changes] == [100, 200]
+    assert [c["after"] for c in tier_changes] == [200, 100]
+    # A value change, never a structural add/remove (the field is serialised
+    # as null for every column change, so check for a truthy value).
+    assert all(not c.get("change_type") for c in tier_changes)

@@ -1,32 +1,33 @@
-"""Resolve the caller's tenant from a signed bearer token.
+"""Resolve the caller's tenant from a signed JWT bearer token.
 
 This module is the documented integration point with the platform's admin
-authentication layer. A request must carry ``Authorization: Bearer <token>``,
-where the token is ``<base64url(payload)>.<base64url(HMAC-SHA256(secret, payload))>``.
-The payload names the signed-in admin (``sub``), their organisation, an optional
-site and an expiry.
+authentication layer. A request must carry ``Authorization: Bearer <jwt>``,
+where the JWT is an HS256 token whose payload names the signed-in admin
+(``sub``), their organisation, an optional site and an expiry.
+
+Verification uses PyJWT (a maintained, standard JWT implementation) rather than
+hand-rolled base64/HMAC code, so signature comparison, JSON parsing and expiry
+checks (with a small clock-skew leeway) are the library's job. The signing key
+is read from the environment (``AUTH_TOKEN_SECRET``) and has no default in the
+source tree.
 
 The tenant a request runs as is therefore never taken from a plain client
-header: it is taken from a payload the caller cannot forge without the signing
-key, which is read from the environment (``AUTH_TOKEN_SECRET``). An expired or
-tampered token is a 401, and a token without an org is a 401 as well - nothing
-falls back to an unscoped or default tenant.
+header: it comes from a payload the caller cannot forge without the signing
+key. A missing, malformed, tampered or expired token is a 401, and a token
+without an org is a 401 as well - nothing falls back to an unscoped tenant.
 
-In production the platform's identity service mints the same token; only this
+In production the platform's identity service mints the same JWT; only this
 module changes when the real issuer is wired in, because every query in the
-service layer is filtered by the TenantContext returned here.
+service layer is filtered by the TenantContext returned here. If the platform
+gateway already validates the token, this dependency can be replaced by the
+claim set the gateway forwards - the SQL filters below stay unchanged.
 """
 from __future__ import annotations
 
-import base64
-import binascii
-import hashlib
-import hmac
-import json
 import re
-import time
 from dataclasses import dataclass
 
+import jwt
 from fastapi import Header, HTTPException
 
 from app.core.config import get_settings
@@ -35,6 +36,11 @@ from app.core.config import get_settings
 # used to smuggle SQL-ish payloads. The real identity service only ever issues
 # slugs, so the check is a cheap belt on top of the parameterised queries.
 _TENANT_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+
+# Tokens carry a short expiry; 30 seconds of leeway absorbs small clock skew
+# between the identity service that mints them and this service.
+JWT_ALGORITHM = "HS256"
+JWT_LEEWAY_SECONDS = 30
 
 
 @dataclass(frozen=True)
@@ -46,52 +52,34 @@ class TenantContext:
     subject: str | None = None
 
 
-def _b64encode(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
-
-
-def _b64decode(segment: str) -> bytes:
-    padding = "=" * (-len(segment) % 4)
-    return base64.urlsafe_b64decode(segment + padding)
-
-
-def _sign(body: str, secret: str) -> str:
-    digest = hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).digest()
-    return _b64encode(digest)
-
-
 def issue_token(payload: dict, secret: str) -> str:
     """Mint a token. Used by the demo seeder and by the platform identity service."""
-    body = _b64encode(
-        json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
-    )
-    return f"{body}.{_sign(body, secret)}"
+    return jwt.encode(payload, secret, algorithm=JWT_ALGORITHM)
 
 
 def decode_token(token: str, secret: str) -> dict:
-    """Verify a token and return its payload, or raise ValueError."""
-    parts = token.split(".")
-    if len(parts) != 2:
-        raise ValueError("token 结构非法")
-    body, signature = parts
-    if not body or not signature:
-        raise ValueError("token 结构非法")
-    if not hmac.compare_digest(signature, _sign(body, secret)):
-        raise ValueError("签名无效")
+    """Verify a JWT and return its payload, or raise ValueError.
+
+    PyJWT does the signature comparison, the base64url/JSON decoding and the
+    expiry check; we only map its failures to the messages the API returns.
+    """
     try:
-        payload = json.loads(_b64decode(body))
-    except (binascii.Error, ValueError, UnicodeDecodeError) as exc:
-        raise ValueError("载荷非法") from exc
+        payload = jwt.decode(
+            token,
+            secret,
+            algorithms=[JWT_ALGORITHM],
+            leeway=JWT_LEEWAY_SECONDS,
+        )
+    except jwt.ExpiredSignatureError as exc:
+        raise ValueError("token 已过期") from exc
+    except jwt.InvalidSignatureError as exc:
+        raise ValueError("签名无效") from exc
+    except jwt.InvalidAlgorithmError as exc:
+        raise ValueError("签名无效") from exc
+    except jwt.InvalidTokenError as exc:
+        raise ValueError("token 结构非法") from exc
     if not isinstance(payload, dict):
         raise ValueError("载荷非法")
-    expires_at = payload.get("exp")
-    if expires_at is not None:
-        try:
-            expired = float(expires_at) < time.time()
-        except (TypeError, ValueError) as exc:
-            raise ValueError("过期时间非法") from exc
-        if expired:
-            raise ValueError("token 已过期")
     return payload
 
 

@@ -143,7 +143,14 @@ def main() -> None:
         }
         with open("demo-ids.json", "w", encoding="utf-8") as handle:
             json.dump(payload, handle, ensure_ascii=False, indent=2)
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        # The console/report copy masks the demo tokens: they are signed with a
+        # throwaway dev secret and live only in the git-ignored demo-ids.json, so
+        # nothing token-shaped is ever committed or pasted into evidence.
+        shown = dict(payload)
+        for key in ("admin_token", "other_org_token"):
+            if key in shown:
+                shown[key] = "<redacted: see demo-ids.json>"
+        print(json.dumps(shown, ensure_ascii=False, indent=2))
     finally:
         db.close()
 

@@ -37,7 +37,7 @@ python -m pip install -r requirements.txt
 copy .env.example .env
 ```
 
-`.env` 中的关键项：`DATABASE_URL`（数据库连接串，口令用环境变量注入）、`REDIS_URL`、`IMPACT_WINDOW_DAYS`（默认 90）、`AUTH_TOKEN_SECRET`（平台签发管理员 token 的 HMAC 密钥；**必填，代码内无默认值**，未设置时接口直接 500，请填足够长的随机值）。
+`.env` 中的关键项：`DATABASE_URL`（数据库连接串，口令用环境变量注入）、`REDIS_URL`、`IMPACT_WINDOW_DAYS`（默认 90）、`AUTH_TOKEN_SECRET`（平台签发管理员 JWT 的签名密钥；**必填，代码内无默认值**，未设置时接口直接 500，请填足够长的随机值）。
 
 ### 1.3 建表（Alembic）
 
@@ -47,7 +47,7 @@ python -m alembic upgrade head
 
 预期输出末行为 `Running upgrade  -> <rev>, initial schema`，退出码 0。该迁移会建出 6 张业务表：`commission_rule_table`、`commission_rule_version`、`commission_rule_line`、`commission_rule_tier`、`commission_payment_record`、`comm_calc_record`。证据：`reports/alembic-check.txt`（SQLite）、`reports/postgres-check.txt`（PostgreSQL 16，`Context impl PostgresqlImpl`、`Will assume transactional DDL`）。
 
-在 PostgreSQL 上验证整套行为（含迁移与全量用例）：`python -m pip install -r requirements-pg.txt` 后运行 `python scripts/pg_check.py`，预期末行为 `51 passed` 且 `### exit_code=0`（PostgreSQL 16.2 实测）。
+在 PostgreSQL 上验证整套行为（含迁移与全量用例）：`python -m pip install -r requirements-pg.txt` 后运行 `python scripts/pg_check.py`，预期末行为 `52 passed` 且 `### exit_code=0`（PostgreSQL 16.2 实测）。
 
 ### 1.4 运行服务
 
@@ -98,7 +98,7 @@ bash scripts/smoke.sh          # 起真实 uvicorn + curl 端到端冒烟，写 
 1. 用 `tests/helpers.py` 构造同一规则表的两个版本：base 的 `ITEM-A` 第二档 `rate_bp` 为 500，target 的 `ITEM-A` 第二档 `rate_bp` 为 700，其余字段一致。
 2. 执行：`python -m pytest tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after -v`
 3. 应看到：用例 PASSED；断言 changed 中恰有一条 `item_code=ITEM-A`，其 `changes` 唯一一项的 `field` 为规则表列名 `rate_bp`（不是数组下标写法），并同时给出 `section=tier`、`tier_index=2`、`path=tiers[tier_index=2].rate_bp` 指明是哪一档；`before=500`、`after=700`、`before_display=5.00%`、`after_display=7.00%`。同一条还把列名 `rate_bp` 作为**顶层键**再暴露（`entry["rate_bp"][0]`），前后值、档位与路径与 `changes` 完全一致。该条的 `rate_bp` 顶层键是含全部改动的列表，另带 `changes_by_path` 完整索引。另有三个用例：`test_same_column_changed_in_two_tiers_is_never_lost` 断言同一列在两档都改时 `changes_by_path` 与 `rate_bp` 列表同时保住两处、无覆盖；`test_tier_inserted_in_the_middle_is_structural_not_a_value_change` 断言中间插入一档只报一条 `field=tier`、`change_type=tier_added` 的整档变更、不牵连后续档位；`test_tier_index_is_the_persisted_column_not_a_list_position` 断言只有 `tier_index=2` 一档时 `path` 仍是 `tiers[tier_index=2].rate_bp`。
-4. 证据：`reports/ac1-diff.txt`（10 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言，以及「只改顺序进 priority_changed、值与顺序同时改动时分别进两个桶、priority 绝不掺进 changed」的用例）。
+4. 证据：`reports/ac1-diff.txt`（11 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言，以及「只改顺序进 priority_changed、值与顺序同时改动时分别进两个桶、priority 绝不掺进 changed」的用例）。
 
 ### AC2 impact_preview 执行前后 comm_calc_record 行数不变
 
@@ -129,18 +129,18 @@ bash scripts/smoke.sh
 
 - Python 3.11.9；pytest 9.2.0；FastAPI 0.136.1；SQLAlchemy 2.0.49；Pydantic 2.14.4；Alembic 1.18.4
 - 测试文件数：5（`tests/test_version_diff.py`、`tests/test_impact_preview.py`、`tests/test_sample_set.py`、`tests/test_diff_validation.py`、`tests/test_amount_format.py`）
-- 测试用例数：51（7 + 3 + 9 + 3 + 17 + 9 + 3）
-- 全量测试结果：SQLite `51 passed, 1 warning`、PostgreSQL 16.2 `51 passed`（同一套用例，由 pg_check 现场跑），两者退出码均 0（`reports/pytest-commission-diff.txt`、`reports/postgres-check.txt`）
-- 按验收标准分组：AC1 组 `10 passed`；AC2 组 `38 passed`；AC3 组 `3 passed`
-- 证据文件行数：`reports/ac1-diff.txt` 37 行、`reports/ac2-impact.txt` 65 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 78 行、`reports/postgres-check.txt` 45 行、`reports/live-smoke.txt` 42 行、`reports/alembic-check.txt` 25 行
+- 测试用例数：52（8 + 3 + 9 + 3 + 17 + 9 + 3）
+- 全量测试结果：SQLite `52 passed, 1 warning`、PostgreSQL 16.2 `52 passed`（同一套用例，由 pg_check 现场跑），两者退出码均 0（`reports/pytest-commission-diff.txt`、`reports/postgres-check.txt`）
+- 按验收标准分组：AC1 组 `11 passed`；AC2 组 `38 passed`；AC3 组 `3 passed`
+- 证据文件行数：`reports/ac1-diff.txt` 38 行、`reports/ac2-impact.txt` 65 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 79 行、`reports/postgres-check.txt` 45 行、`reports/live-smoke.txt` 42 行、`reports/alembic-check.txt` 25 行
 - 迁移：`alembic upgrade head` 在 SQLite 与 PostgreSQL 16.2 上各建出 6 张业务表 + `alembic_version`，退出码均 0
-- 源码规模：`app/` 1422 行 + `tests/` 1161 行 = 2583 行 Python
+- 源码规模：`app/` 1417 行 + `tests/` 1189 行 = 2606 行 Python
 
 ## 四、对接点（与其他工单 / 数据表的衔接）
 
 - **规则表与版本表字段名**：`commission_rule_table`（`id`/`org_id`/`site_id`/`name`/时间戳）、`commission_rule_version`（`id`/`rule_table_id`/`version_no`/`name`/`effective_at`/`is_active`）。规则行 `commission_rule_line` 以 `item_code` 作为版本间对齐键，`priority` 表示顺序，阶梯 `commission_rule_tier` 以 `tier_index` 表示档位。
 - **comm_calc_record 表结构**：`id`/`org_id`/`site_id`/`rule_table_id`/`rule_version_id`/`item_code`/`staff_id`/`contract_id`/`amount_fen`/`calc_fen`/`calculated_at` 及软删除时间戳。impact_preview 只读取回款记录 `commission_payment_record`，不写入本表。
-- **鉴权对接点（租户来源）**：`app/commission/api/deps.py::get_tenant_context` 只从 `Authorization: Bearer <token>` 解出租户。token 由 `<base64url(payload)>.<base64url(HMAC-SHA256(AUTH_TOKEN_SECRET, payload))>` 组成，payload 带 `sub`/`org_id`/`site_id`/`exp`；缺 token、签名不符、已过期、payload 无 `org_id` 一律 401，`X-Org-Id` 这类纯头部不再被信任。生产接入平台身份服务时**只替换这个 dependency 的签发校验实现**，`TenantContext` 与其下游 SQL 过滤不动；演示数据里的 `admin_token`/`other_org_token` 就是由同一函数用本地密钥签出。
+- **鉴权对接点（租户来源）**：`app/commission/api/deps.py::get_tenant_context` 只从 `Authorization: Bearer <token>` 解出租户。token 是标准 JWT（HS256，由 PyJWT 校验；签名密钥只从环境变量 `AUTH_TOKEN_SECRET` 读取），payload 带 `sub`/`org_id`/`site_id`/`exp`，过期判定带 30 秒时钟偏移容忍；缺 token、签名不符、已过期、payload 无 `org_id` 一律 401，`X-Org-Id` 这类纯头部不再被信任。生产接入平台身份服务时**只替换这个 dependency 的签发校验实现**，`TenantContext` 与其下游 SQL 过滤不动；演示数据里的 `admin_token`/`other_org_token` 就是由同一函数用本地密钥签出。
 - **金额字段命名规则**：所有金额字段以 `_fen` 结尾，单位为「分」，存储为整数；展示值统一通过 `fen_to_display` 转成两位小数（如 `1250` → `12.50 元`）。`rate_bp` 为万分比整数，展示为百分比（如 `500` → `5.00%`）。
 
 依赖其他工单接口时可用接口桩或 mock 先行：本单不直接调用其他工单接口，回款记录与规则版本在测试中均以虚构数据集替代；POST 的 `sample_set` 即为「无真实回款数据时」的预览入口。
@@ -186,7 +186,7 @@ seed_demo.py                    演示数据灌入脚本（虚构数据）
 python -m pytest -v
 ```
 
-预期：`51 passed`，退出码 0。PostgreSQL 上：`TEST_DATABASE_URL=<pg 地址> python -m pytest tests -q` 同样全绿（`python scripts/pg_check.py` 一条命令即可现场复现，需先 `pip install -r requirements-pg.txt`）。
+预期：`52 passed`，退出码 0。PostgreSQL 上：`TEST_DATABASE_URL=<pg 地址> python -m pytest tests -q` 同样全绿（`python scripts/pg_check.py` 一条命令即可现场复现，需先 `pip install -r requirements-pg.txt`）。
 
 ## 八、数据与保密
 

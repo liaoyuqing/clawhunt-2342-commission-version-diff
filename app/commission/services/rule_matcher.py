@@ -125,17 +125,24 @@ def compare_line(
     base_by_index = {t.tier_index: t for t in base_tiers}
     target_by_index = {t.tier_index: t for t in target_tiers}
 
-    # Pass 1: pair up tiers that are IDENTICAL in content, even when their
-    # tier_index moved. Inserting a tier in the middle renumbers the tiers after
-    # it; without this pass every shifted tier would look like a value change.
     unmatched_base = dict(base_by_index)
     unmatched_target = dict(target_by_index)
-    for base_index in sorted(unmatched_base):
-        for target_index in sorted(unmatched_target):
-            if _content(unmatched_base[base_index]) == _content(unmatched_target[target_index]):
-                del unmatched_base[base_index]
-                del unmatched_target[target_index]
-                break
+
+    # Pass 1 runs ONLY when the two sides have a different number of tiers,
+    # i.e. a tier was genuinely inserted or removed and the tiers after it were
+    # renumbered. In that case identical-content tiers are paired first so the
+    # renumbering is not misread as a value change on every following tier.
+    # When both sides hold the same number of tiers nothing was inserted or
+    # removed, so alignment is strictly positional (tier 1 vs tier 1, 2 vs 2,
+    # ... by the persisted tier_index): a threshold shift is then reported as
+    # the column values that actually changed, exactly as the requirement asks.
+    if len(base_by_index) != len(target_by_index):
+        for base_index in sorted(unmatched_base):
+            for target_index in sorted(unmatched_target):
+                if _content(unmatched_base[base_index]) == _content(unmatched_target[target_index]):
+                    del unmatched_base[base_index]
+                    del unmatched_target[target_index]
+                    break
 
     # Pass 2: whatever is left and sits at the same tier_index on both sides is
     # a genuine column-level modification of that tier.
