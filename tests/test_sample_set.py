@@ -135,3 +135,22 @@ def test_parse_sample_set_rejects_personal_fields():
     with pytest.raises(ValueError) as excinfo:
         parse_sample_set([{"amount_fen": 100000, "customer_name": "placeholder"}])
     assert "customer_name" in str(excinfo.value)
+
+
+def test_parse_sample_set_rejects_control_characters():
+    """A label carrying control characters is refused, never carried forward.
+
+    channel/member_level are only compared for equality against a rule
+    condition and are never concatenated into SQL or evaluated, so there is no
+    injection surface; they are still validated so a malformed sample set fails
+    loudly at the boundary instead of flowing into the in-memory calculation.
+    """
+    with pytest.raises(ValueError) as excinfo:
+        parse_sample_set([{"amount_fen": 100, "channel": "di\x01rect"}])
+    assert "\u63a7\u5236\u5b57\u7b26" in str(excinfo.value)
+
+
+def test_parse_sample_set_caps_label_length():
+    with pytest.raises(ValueError) as excinfo:
+        parse_sample_set([{"amount_fen": 100, "member_level": "x" * 65}])
+    assert "64" in str(excinfo.value)

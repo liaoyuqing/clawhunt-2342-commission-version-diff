@@ -29,6 +29,24 @@ ALLOWED_SAMPLE_FIELDS = frozenset({
 # rows are plenty and anything larger is refused instead of being computed.
 MAX_SAMPLE_ROWS = 500
 
+# Free-text labels (channel, member_level) are only ever compared for equality
+# against a rule condition, never concatenated into SQL or evaluated, so they
+# carry no injection surface. They are still bounded and stripped of control
+# characters so a malformed sample set is refused up front instead of being
+# carried into the in-memory calculation.
+MAX_LABEL_LEN = 64
+
+
+def _clean_label(name: str, raw: Any, index: int) -> str:
+    text = str(raw if raw is not None else "").strip()
+    if len(text) > MAX_LABEL_LEN:
+        raise ValueError(
+            f"sample_set[{index}].{name} 超过 {MAX_LABEL_LEN} 个字符"
+        )
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
+        raise ValueError(f"sample_set[{index}].{name} 含控制字符")
+    return text
+
 
 @dataclass
 class SampleRecord:
@@ -163,7 +181,7 @@ def parse_sample_set(raw: list[dict] | None, now: datetime | None = None) -> lis
             staff_id=f"sample-staff-{index + 1}",
             amount_fen=amount_fen,
             paid_at=paid_at,
-            channel=str(row.get("channel") or ""),
-            member_level=str(row.get("member_level") or ""),
+            channel=_clean_label("channel", row.get("channel"), index),
+            member_level=_clean_label("member_level", row.get("member_level"), index),
         ))
     return records
