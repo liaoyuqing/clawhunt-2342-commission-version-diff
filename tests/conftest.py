@@ -9,6 +9,7 @@ rather than masked.
 from __future__ import annotations
 
 import os
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,15 +17,28 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.commission.api.deps import issue_token
+from app.core.config import get_settings
 from app.db import Base, get_db
 from app.main import app
-from tests.helpers import ORG, SITE
-
-# Every commission endpoint is tenant-scoped; the tests run as one fabricated
-# organisation and send the same two headers a logged-in admin would carry.
-TENANT_HEADERS = {"X-Org-Id": ORG, "X-Site-Id": SITE}
+from tests.helpers import ACTOR, ORG, SITE
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "").strip()
+
+
+def auth_headers(org_id: str = ORG, site_id: str | None = SITE, subject: str = ACTOR,
+                 secret: str | None = None, exp: float | None = None) -> dict:
+    """A bearer token for one fabricated tenant, signed with the app secret."""
+    payload = {"sub": subject, "org_id": org_id, "exp": exp if exp is not None else time.time() + 3600}
+    if site_id is not None:
+        payload["site_id"] = site_id
+    token = issue_token(payload, secret or get_settings().auth_token_secret)
+    return {"Authorization": f"Bearer {token}"}
+
+
+# Every commission endpoint is tenant-scoped; the tests run as one fabricated
+# organisation carrying the token a logged-in admin would present.
+TENANT_HEADERS = auth_headers()
 
 
 def _make_engine():

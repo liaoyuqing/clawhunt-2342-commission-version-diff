@@ -1,7 +1,9 @@
 {
-  "base_version_id": "ba7155b2-43fe-45de-8580-f2ce8b6c8c47",
-  "target_version_id": "77d02840-ba5a-4478-ae23-6c7a239c841c",
-  "rule_table_id": "248b2209-99d2-472b-be00-2742f8c3cbd3",
-  "other_table_version_id": "366cd0c5-49d9-444b-b569-68d223175644",
-  "other_rule_table_id": "bc918daa-847b-4aef-a2a6-82c9e9190e60"
+  "admin_token": "eyJleHAiOjE3OTU5NTAyOTAuMTQ1MTYxNiwib3JnX2lkIjoib3JnLWRlbW8iLCJzaXRlX2lkIjoic2l0ZS1kZW1vIiwic3ViIjoiZGVtby1hZG1pbiJ9.peL40JF4-xnYpcNqONLMHGc-uc9RQBC1XciRQHMrgw8",
+  "other_org_token": "eyJleHAiOjE3OTU5NTAyOTAuMTQ1MTYxNiwib3JnX2lkIjoib3JnLW90aGVyIiwic2l0ZV9pZCI6InNpdGUtb3RoZXIiLCJzdWIiOiJvdGhlci1hZG1pbiJ9.S3HL5ok4vCDvPksQ0uZrlpvY6KDZdr1UGFv7MDzZJnY",
+  "base_version_id": "9e5fa2c9-25f8-43a3-8050-232fe9e6d68d",
+  "target_version_id": "b53937dd-e15b-4d75-bca6-b5b2cfd4d5a1",
+  "rule_table_id": "cac6d29c-92c5-4f17-81b3-4df243011bb7",
+  "other_table_version_id": "c28a3e53-039b-4086-a302-e3cf241cd919",
+  "other_rule_table_id": "d3f20eec-e02d-48c4-99e2-be45b81597da"
 }

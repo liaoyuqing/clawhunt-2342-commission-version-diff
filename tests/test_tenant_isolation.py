@@ -1,6 +1,9 @@
-"""Every diff/preview query is pinned to the caller's organisation."""
+"""Every diff/preview query is pinned to the tenant named by the signed token."""
 from __future__ import annotations
 
+import time
+
+from tests.conftest import auth_headers
 from tests.helpers import (
     ORG,
     make_line,
@@ -21,23 +24,71 @@ def _two_versions(db_session):
     return table, base, target
 
 
-def test_request_without_org_header_is_refused(client, db_session):
-    """No tenant header means no tenant scope, so the request is refused."""
+def _params(base, target):
+    return {"base": base.id, "target": target.id}
+
+
+def test_request_without_token_is_refused(client, db_session):
+    """No token means no tenant, so the request is refused before any query."""
     _, base, target = _two_versions(db_session)
-    resp = client.get(
-        DIFF_URL, params={"base": base.id, "target": target.id}, headers={"X-Org-Id": ""}
-    )
-    assert resp.status_code == 400, resp.text
-    assert "X-Org-Id" in resp.text
+    resp = client.get(DIFF_URL, params=_params(base, target), headers={"Authorization": ""})
+    assert resp.status_code == 401, resp.text
+    assert "Authorization" in resp.text
 
 
-def test_version_of_another_org_is_invisible(client, db_session):
-    """A known uuid from another org cannot be resolved, let alone diffed."""
+def test_plain_tenant_header_is_not_enough(client, db_session):
+    """A client cannot put itself into a tenant just by naming one in a header."""
     _, base, target = _two_versions(db_session)
     resp = client.get(
         DIFF_URL,
-        params={"base": base.id, "target": target.id},
-        headers={"X-Org-Id": "org-other", "X-Site-Id": "site-other"},
+        params=_params(base, target),
+        headers={"Authorization": "", "X-Org-Id": ORG, "X-Site-Id": "site-demo"},
+    )
+    assert resp.status_code == 401, resp.text
+
+
+def test_tampered_signature_is_refused(client, db_session):
+    """Flipping one character of the signature invalidates the whole token."""
+    _, base, target = _two_versions(db_session)
+    good = auth_headers()["Authorization"]
+    body, _, signature = good.partition(" ")[2].partition(".")
+    forged = f"Bearer {body}.{signature[:-2]}{'aa' if signature[-2:] != 'aa' else 'bb'}"
+    resp = client.get(DIFF_URL, params=_params(base, target), headers={"Authorization": forged})
+    assert resp.status_code == 401, resp.text
+    assert "签名" in resp.text
+
+
+def test_expired_token_is_refused(client, db_session):
+    """An expired token is a 401 even though its signature is valid."""
+    _, base, target = _two_versions(db_session)
+    resp = client.get(
+        DIFF_URL,
+        params=_params(base, target),
+        headers=auth_headers(exp=time.time() - 60),
+    )
+    assert resp.status_code == 401, resp.text
+    assert "过期" in resp.text
+
+
+def test_token_signed_with_another_secret_is_refused(client, db_session):
+    """Only a token signed with the server's key is accepted."""
+    _, base, target = _two_versions(db_session)
+    resp = client.get(
+        DIFF_URL,
+        params=_params(base, target),
+        headers=auth_headers(secret="someone-elses-secret"),
+    )
+    assert resp.status_code == 401, resp.text
+    assert "签名无效" in resp.text
+
+
+def test_version_of_another_org_is_invisible(client, db_session):
+    """A valid token for another org cannot resolve this org's version uuid."""
+    _, base, target = _two_versions(db_session)
+    resp = client.get(
+        DIFF_URL,
+        params=_params(base, target),
+        headers=auth_headers(org_id="org-other", site_id="site-other"),
     )
     assert resp.status_code == 422, resp.text
     assert "不存在" in resp.text
@@ -60,35 +111,11 @@ def test_payment_records_of_another_org_never_enter_the_preview(client, db_sessi
         site_id="site-demo",
     ))
     db_session.commit()
-    resp = client.get(DIFF_URL, params={"base": base.id, "target": target.id})
+    resp = client.get(DIFF_URL, params=_params(base, target))
     assert resp.status_code == 200, resp.text
     preview = resp.json()["impact_preview"]
     assert preview["record_count"] == 1, "only the caller's own record is counted"
     assert preview["affected_contract_count"] == 1
-
-
-def test_malformed_org_header_is_refused(client, db_session):
-    """A header is not trusted as-is: it must look like a tenant slug."""
-    _, base, target = _two_versions(db_session)
-    resp = client.get(
-        DIFF_URL,
-        params={"base": base.id, "target": target.id},
-        headers={"X-Org-Id": "org-demo' OR 1=1 --"},
-    )
-    assert resp.status_code == 400, resp.text
-    assert "格式非法" in resp.text
-
-
-def test_malformed_site_header_is_refused(client, db_session):
-    """The site header goes through the same shape check."""
-    _, base, target = _two_versions(db_session)
-    resp = client.get(
-        DIFF_URL,
-        params={"base": base.id, "target": target.id},
-        headers={"X-Org-Id": "org-demo", "X-Site-Id": "x" * 80},
-    )
-    assert resp.status_code == 400, resp.text
-    assert "格式非法" in resp.text
 
 
 def test_sample_set_request_is_also_tenant_scoped(client, db_session):
@@ -97,6 +124,6 @@ def test_sample_set_request_is_also_tenant_scoped(client, db_session):
     resp = client.post(
         DIFF_URL,
         json={"base": base.id, "target": target.id, "sample_set": [{"amount_fen": 100000}]},
-        headers={"X-Org-Id": "org-other"},
+        headers=auth_headers(org_id="org-other"),
     )
     assert resp.status_code == 422, resp.text

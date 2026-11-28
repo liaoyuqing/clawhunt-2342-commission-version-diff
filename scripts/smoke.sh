@@ -27,10 +27,12 @@ BASE=$(python -c "import json;print(json.load(open('demo-ids.json'))['base_versi
 TARGET=$(python -c "import json;print(json.load(open('demo-ids.json'))['target_version_id'])")
 OTHER=$(python -c "import json;print(json.load(open('demo-ids.json'))['other_table_version_id'])")
 URL="http://127.0.0.1:$PORT/api/admin/commission/versions/diff"
-# Every request runs as one fabricated tenant, exactly as a logged-in admin would.
-ORG_HEADER="X-Org-Id: org-demo"
-SITE_HEADER="X-Site-Id: site-demo"
-AUTH=(-H "$ORG_HEADER" -H "$SITE_HEADER")
+# Every request carries the signed bearer token a logged-in admin would present;
+# the tenant comes from that token's payload, so a plain X-Org-Id header alone
+# cannot put a caller into a tenant (the check below proves it).
+TOKEN=$(python -c "import json;print(json.load(open('demo-ids.json'))['admin_token'])")
+OTHER_TOKEN=$(python -c "import json;print(json.load(open('demo-ids.json'))['other_org_token'])")
+AUTH=(-H "Authorization: Bearer $TOKEN")
 
 python - "$BASE" "$TARGET" > smoke-post.json <<'PY'
 import json, sys
@@ -56,6 +58,14 @@ PY
   curl -s "http://127.0.0.1:$PORT/health"; echo
   echo -n "HTTP:"; curl -s -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:$PORT/health"
   echo
+  echo "--- auth: a bare X-Org-Id header without a token -> 401 ---"
+  curl -s -H "X-Org-Id: org-demo" "$URL?base=$BASE&target=$TARGET"; echo
+  echo -n "HTTP:"; curl -s -o /dev/null -w "%{http_code}\n" -H "X-Org-Id: org-demo" "$URL?base=$BASE&target=$TARGET"
+  echo
+  echo "--- auth: a token for another org -> 422 (its version uuid is invisible) ---"
+  curl -s -H "Authorization: Bearer $OTHER_TOKEN" "$URL?base=$BASE&target=$TARGET"; echo
+  echo -n "HTTP:"; curl -s -H "Authorization: Bearer $OTHER_TOKEN" -o /dev/null -w "%{http_code}\n" "$URL?base=$BASE&target=$TARGET"
+  echo
   echo "--- AC1 + AC2: GET diff base->target (changed lists tiers[tier_index=2].rate_bp before/after; impact_preview) ---"
   curl -s "${AUTH[@]}" "$URL?base=$BASE&target=$TARGET"; echo
   echo -n "HTTP:"; curl -s "${AUTH[@]}" -o /dev/null -w "%{http_code}\n" "$URL?base=$BASE&target=$TARGET"
@@ -80,7 +90,8 @@ url = "http://127.0.0.1:PORT/api/admin/commission/versions/diff" + (
     "?base={}&target={}".format(ids['base_version_id'], ids['target_version_id'])
 )
 url = url.replace("PORT", str(__import__("os").environ.get("PORT", "8138")))
-data = json.load(urllib.request.urlopen(url))
+req = urllib.request.Request(url, headers={"Authorization": "Bearer " + ids["admin_token"]})
+data = json.load(urllib.request.urlopen(req))
 entry = next(e for e in data['changed'] if e['item_code'] == 'ITEM-A')
 print("top_level_key rate_bp present:", "rate_bp" in entry)
 print("rate_bp before/after:", entry['rate_bp'][0]['before'], "->", entry['rate_bp'][0]['after'])

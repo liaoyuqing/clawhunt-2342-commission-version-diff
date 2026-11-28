@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime, timedelta
 
+from app.commission.api.deps import issue_token
+from app.core.config import get_settings
 from app.db import Base, get_engine, get_session_factory
 from app.commission.models.commission_rule_version import (
     CommCalcRecord,
@@ -106,7 +109,32 @@ def main() -> None:
         db.commit()
         db.refresh(other_version)
 
+        # A signed bearer token for the fabricated admin, exactly the shape the
+        # platform identity service issues. Its org/site are what every query
+        # is scoped to; the smoke test sends it as Authorization: Bearer <token>.
+        secret = get_settings().auth_token_secret
+        demo_token = issue_token(
+            {
+                "sub": "demo-admin",
+                "org_id": ORG,
+                "site_id": SITE,
+                "exp": time.time() + 86400,
+            },
+            secret,
+        )
+        other_org_token = issue_token(
+            {
+                "sub": "other-admin",
+                "org_id": "org-other",
+                "site_id": "site-other",
+                "exp": time.time() + 86400,
+            },
+            secret,
+        )
+
         payload = {
+            "admin_token": demo_token,
+            "other_org_token": other_org_token,
             "base_version_id": base.id,
             "target_version_id": target.id,
             "rule_table_id": table.id,
