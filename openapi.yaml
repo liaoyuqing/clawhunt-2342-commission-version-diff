@@ -111,9 +111,9 @@ components:
         \n``changes`` is the ordered, fully detailed list and is always authoritative.\n\
         Two extra views are exposed so no caller has to walk it:\n\n- ``changes_by_path``\
         \ — COMPLETE and collision-free: every change keyed by\n  its unique path\
-        \ (``rate_bp``, ``tiers[2].rate_bp``, ...). A column changed\n  in several\
-        \ tiers is fully represented here and nothing is overwritten.\n- ``<column>``\
-        \ — a convenience view named after the rule-table column\n  (``rate_bp``,\
+        \ (``rate_bp``, ``tiers[tier_index=2].rate_bp``, ...). A column changed\n\
+        \  in several tiers is fully represented here and nothing is overwritten.\n\
+        - ``<column>`` — a convenience view named after the rule-table column\n  (``rate_bp``,\
         \ ``priority`` ...) that is ALWAYS a list of every change of\n  that column\
         \ in path order. A column changed in several tiers lists all\n  of them (tier\
         \ 1 and tier 2), so the shortcut never hides a change."

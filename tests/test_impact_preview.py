@@ -1,7 +1,12 @@
 """AC2: impact_preview is read-only and reports staff/contract impact."""
 from __future__ import annotations
 
+import pytest
+from pydantic import ValidationError
+
 from app.commission.repo.commission_calc_record_repo import count_comm_calc_records
+from app.commission.services.impact_preview import compute_impact_preview
+from app.core.config import Settings
 from tests.helpers import ORG, make_calc_record, make_line, make_payment, make_rule_table, make_version
 
 DIFF_URL = "/api/admin/commission/versions/diff"
@@ -96,3 +101,23 @@ def test_payment_window_is_streamed_and_capped(client, db_session):
         db_session, cutoff, org_id="org-other", batch_size=2, max_records=100,
     ))
     assert other == []
+
+def test_compute_impact_preview_rejects_non_positive_window():
+    """A zero or negative window would put the cutoff in the future.
+
+    Every record would then be filtered out and the caller would get a
+    misleading empty preview instead of an error, so the service refuses the
+    value outright.
+    """
+    for bad in (0, -1, -90):
+        with pytest.raises(ValueError) as excinfo:
+            compute_impact_preview({}, {}, [], window_days=bad)
+        assert "window_days" in str(excinfo.value)
+
+
+def test_settings_reject_non_positive_window():
+    """The window is configuration, not a request parameter; it is bounded too."""
+    Settings(impact_window_days=1)  # the smallest legal value is accepted
+    for bad in (0, -1):
+        with pytest.raises(ValidationError):
+            Settings(impact_window_days=bad)

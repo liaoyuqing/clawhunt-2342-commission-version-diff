@@ -28,7 +28,7 @@ def test_changed_lists_rate_bp_before_and_after(client, db_session):
     assert change["field"] == "rate_bp"
     assert change["section"] == "tier"
     assert change["tier_index"] == 2
-    assert change["path"] == "tiers[2].rate_bp"
+    assert change["path"] == "tiers[tier_index=2].rate_bp"
     assert change["before"] == 500
     assert change["after"] == 700
     assert change["before_display"] == "5.00%"
@@ -40,7 +40,7 @@ def test_changed_lists_rate_bp_before_and_after(client, db_session):
     assert len(entry["rate_bp"]) == 1
     assert entry["rate_bp"][0]["section"] == "tier"
     assert entry["rate_bp"][0]["tier_index"] == 2
-    assert entry["rate_bp"][0]["path"] == "tiers[2].rate_bp"
+    assert entry["rate_bp"][0]["path"] == "tiers[tier_index=2].rate_bp"
     assert entry["rate_bp"][0]["before"] == 500
     assert entry["rate_bp"][0]["after"] == 700
     assert entry["rate_bp"][0]["before_display"] == "5.00%"
@@ -179,7 +179,7 @@ def test_tier_inserted_in_the_middle_is_structural_not_a_value_change(client, db
     assert len(structural) == 1
     assert structural[0]["change_type"] == "tier_added"
     assert structural[0]["tier_index"] == 3
-    assert structural[0]["path"] == "tiers[3]"
+    assert structural[0]["path"] == "tiers[tier_index=3]"
     assert structural[0]["before"] is None
     assert structural[0]["after"] == {"from_cents": 200000, "rate_bp": 900}
     # The tiers that exist on both sides are equal, so no column change is
@@ -188,7 +188,7 @@ def test_tier_inserted_in_the_middle_is_structural_not_a_value_change(client, db
 
 
 def test_tier_index_is_the_persisted_column_not_a_list_position(client, db_session):
-    """A line holding only tier index 2 still reports path tiers[2].rate_bp."""
+    """A line holding only tier index 2 still reports path tiers[tier_index=2].rate_bp."""
     from app.commission.models.commission_rule_version import CommissionRuleTier
     from tests.helpers import ORG, SITE, ACTOR
 
@@ -210,7 +210,7 @@ def test_tier_index_is_the_persisted_column_not_a_list_position(client, db_sessi
     assert len(changes) == 1
     assert changes[0]["field"] == "rate_bp"
     assert changes[0]["tier_index"] == 2
-    assert changes[0]["path"] == "tiers[2].rate_bp"
+    assert changes[0]["path"] == "tiers[tier_index=2].rate_bp"
     assert changes[0]["before"] == 500
     assert changes[0]["after"] == 700
 
@@ -235,15 +235,15 @@ def test_same_column_changed_in_two_tiers_is_never_lost(client, db_session):
 
     # changes / changes_by_path both carry the two independent changes.
     assert len(entry["changes"]) == 2
-    assert sorted(entry["changes_by_path"]) == ["tiers[1].rate_bp", "tiers[2].rate_bp"]
-    assert entry["changes_by_path"]["tiers[1].rate_bp"]["before"] == 300
-    assert entry["changes_by_path"]["tiers[1].rate_bp"]["after"] == 400
-    assert entry["changes_by_path"]["tiers[2].rate_bp"]["before"] == 500
-    assert entry["changes_by_path"]["tiers[2].rate_bp"]["after"] == 700
+    assert sorted(entry["changes_by_path"]) == ["tiers[tier_index=1].rate_bp", "tiers[tier_index=2].rate_bp"]
+    assert entry["changes_by_path"]["tiers[tier_index=1].rate_bp"]["before"] == 300
+    assert entry["changes_by_path"]["tiers[tier_index=1].rate_bp"]["after"] == 400
+    assert entry["changes_by_path"]["tiers[tier_index=2].rate_bp"]["before"] == 500
+    assert entry["changes_by_path"]["tiers[tier_index=2].rate_bp"]["after"] == 700
 
     # The column key lists BOTH changes in path order, so no change is ever
     # dropped by the convenience key.
-    assert [c["path"] for c in entry["rate_bp"]] == ["tiers[1].rate_bp", "tiers[2].rate_bp"]
+    assert [c["path"] for c in entry["rate_bp"]] == ["tiers[tier_index=1].rate_bp", "tiers[tier_index=2].rate_bp"]
     assert [c["before"] for c in entry["rate_bp"]] == [300, 500]
     assert [c["after"] for c in entry["rate_bp"]] == [400, 700]
     assert "rate_bp_all" not in entry

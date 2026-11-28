@@ -135,7 +135,7 @@ def compare_line(
             changes.append({
                 "field": "tier",
                 "section": "tier",
-                "path": f"tiers[{index}]",
+                "path": f"tiers[tier_index={index}]",
                 "tier_index": index,
                 "change_type": "tier_added" if base_tier is None else "tier_removed",
                 "before": _tier_snapshot(base_tier),
@@ -151,7 +151,7 @@ def compare_line(
                 changes.append({
                     "field": sub_field,
                     "section": "tier",
-                    "path": f"tiers[{index}].{sub_field}",
+                    "path": f"tiers[tier_index={index}].{sub_field}",
                     "tier_index": index,
                     "before": before,
                     "after": after,
@@ -200,7 +200,7 @@ def align_versions(base_lines: dict, target_lines: dict) -> dict:
             # Two complete, non-lossy views of the same changes are exposed so
             # no caller has to walk the list and nothing is ever dropped:
             #   changes_by_path — every change keyed by its unique path
-            #     (``rate_bp``, ``tiers[2].rate_bp``).
+            #     (``rate_bp``, ``tiers[tier_index=2].rate_bp``).
             #   <column name> — ALWAYS a list of every change of that column,
             #     in path order, so a column changed in several tiers lists all
             #     of them (tier 1 and tier 2) rather than only the first.

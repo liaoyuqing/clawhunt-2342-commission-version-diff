@@ -1,7 +1,7 @@
 {
-  "base_version_id": "c5cf1879-f919-4b86-bde2-b1aead9dbaaf",
-  "target_version_id": "10cea909-8d56-4743-a396-a0001c4a4c2d",
-  "rule_table_id": "664a8b30-feba-48f0-b7e1-e3b802582981",
-  "other_table_version_id": "fb869026-8335-4c22-88fe-78bc7c899ae7",
-  "other_rule_table_id": "75e5e665-1c31-498d-b5d0-a20624a3ff6f"
+  "base_version_id": "d16bfe61-65c8-4a3e-b126-9fd050c1103b",
+  "target_version_id": "4533f5d7-8c92-4844-9ea8-b1062dd51602",
+  "rule_table_id": "5652fbcd-140d-49a8-9685-852456899164",
+  "other_table_version_id": "0e67b653-5772-474c-a379-f0a611d1cc5d",
+  "other_rule_table_id": "0e868704-b1a7-4f06-ae39-ffd2e7d79bfc"
 }

@@ -77,7 +77,7 @@ class ChangedLine(BaseModel):
     Two extra views are exposed so no caller has to walk it:
 
     - ``changes_by_path`` — COMPLETE and collision-free: every change keyed by
-      its unique path (``rate_bp``, ``tiers[2].rate_bp``, ...). A column changed
+      its unique path (``rate_bp``, ``tiers[tier_index=2].rate_bp``, ...). A column changed
       in several tiers is fully represented here and nothing is overwritten.
     - ``<column>`` — a convenience view named after the rule-table column
       (``rate_bp``, ``priority`` ...) that is ALWAYS a list of every change of

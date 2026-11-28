@@ -98,6 +98,10 @@ def compute_impact_preview(
     window_days: int = 90,
     now: datetime | None = None,
 ) -> dict:
+    if window_days < 1:
+        # A non-positive window would put the cutoff in the future and silently
+        # drop every record, yielding a misleading empty preview. Refuse it.
+        raise ValueError(f"window_days 必须为正整数，收到 {window_days}")
     now = now or datetime.utcnow()
     cutoff = now - timedelta(days=window_days)
 

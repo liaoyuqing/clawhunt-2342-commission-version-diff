@@ -52,7 +52,7 @@ PY
   curl -s "http://127.0.0.1:$PORT/health"; echo
   echo -n "HTTP:"; curl -s -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:$PORT/health"
   echo
-  echo "--- AC1 + AC2: GET diff base->target (changed lists tiers[2].rate_bp before/after; impact_preview) ---"
+  echo "--- AC1 + AC2: GET diff base->target (changed lists tiers[tier_index=2].rate_bp before/after; impact_preview) ---"
   curl -s "$URL?base=$BASE&target=$TARGET"; echo
   echo -n "HTTP:"; curl -s -o /dev/null -w "%{http_code}\n" "$URL?base=$BASE&target=$TARGET"
   echo

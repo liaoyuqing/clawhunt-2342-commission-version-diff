@@ -2,7 +2,7 @@
 
 会员空间平台 · 提成规则表模块。实现 `GET /api/admin/commission/versions/diff?base={vid1}&target={vid2}`（另有 `POST` 同路径，接受 `sample_set` 虚构样例集），返回两个规则版本之间的四类差异（added / removed / changed / priority_changed）与影响预估（impact_preview）。
 
-- 差异按 `item_code` 对齐：base 有 target 无为 removed，target 有 base 无为 added，两边都有且字段不同为 changed。`changed` 的每一条既带 `changes` 明细数组，也把**改动的列名直接做成该条的顶层键**（如 `entry["rate_bp"][0]["before"]` / `["after"]`），调用方不必遍历数组；此外每条还给出**完整且不冲突**的 `changes_by_path`（每个改动按唯一路径做键，如 `rate_bp`、`tiers[2].rate_bp`）。顶层列名键**一律是该列全部改动的列表、按路径顺序排列**，同一列在多档都改时两处都在列表里、一个不丢、也绝不互相覆盖。`priority` 是规则行的普通列：一行既有值变化又有顺序变化时，在 changed 里多一条 `field=priority`；只有顺序变化的行进 priority_changed。两个桶严格互斥（一行只出现在其中一个）。
+- 差异按 `item_code` 对齐：base 有 target 无为 removed，target 有 base 无为 added，两边都有且字段不同为 changed。`changed` 的每一条既带 `changes` 明细数组，也把**改动的列名直接做成该条的顶层键**（如 `entry["rate_bp"][0]["before"]` / `["after"]`），调用方不必遍历数组；此外每条还给出**完整且不冲突**的 `changes_by_path`（每个改动按唯一路径做键，如 `rate_bp`、`tiers[tier_index=2].rate_bp`）。顶层列名键**一律是该列全部改动的列表、按路径顺序排列**，同一列在多档都改时两处都在列表里、一个不丢、也绝不互相覆盖。`priority` 是规则行的普通列：一行既有值变化又有顺序变化时，在 changed 里多一条 `field=priority`；只有顺序变化的行进 priority_changed。两个桶严格互斥（一行只出现在其中一个）。
 - changed 逐字段列出前后值，`field` 一律是规则表列名，与数据库列名逐字对应：`from_cents`、`rate_bp`、`discount_factor`、`cap_fen`、`alloc_ratio`、`conditions.<key>`。阶梯列另外给出 `section=tier`、`tier_index=<档位>` 与 `path=tiers[<档位>].rate_bp`，所以「第 2 档的 rate_bp」既有列名也有档位，调用方不需要解析数组下标。
 - 阶梯按数据库列 `tier_index`（持久化的档位号）对齐，不是按数组位置。某一档只在一侧存在时，报一条整档增删的结构性变更（`field=tier`、`change_type=tier_added`/`tier_removed`、`before`/`after` 各为整档的快照或 null），不会把它展开成逐列变化，因此不会让后面的档位被误判为「值改了」。只有两侧都存在的同一 `tier_index` 才做逐列比较。
 - impact_preview 用最近 90 天的回款记录（或请求中指定的虚构样例集）分别按两个版本试算，返回总额变化、受影响业务员数、受影响合同数。
@@ -47,7 +47,7 @@ python -m alembic upgrade head
 
 预期输出末行为 `Running upgrade  -> <rev>, initial schema`，退出码 0。该迁移会建出 6 张业务表：`commission_rule_table`、`commission_rule_version`、`commission_rule_line`、`commission_rule_tier`、`commission_payment_record`、`comm_calc_record`。证据：`reports/alembic-check.txt`（SQLite）、`reports/postgres-check.txt`（PostgreSQL 16，`Context impl PostgresqlImpl`、`Will assume transactional DDL`）。
 
-在 PostgreSQL 上验证整套行为（含迁移与全量用例）：`python -m pip install -r requirements-pg.txt` 后运行 `python scripts/pg_check.py`，预期末行为 `28 passed` 且 `### exit_code=0`（PostgreSQL 16.2 实测）。
+在 PostgreSQL 上验证整套行为（含迁移与全量用例）：`python -m pip install -r requirements-pg.txt` 后运行 `python scripts/pg_check.py`，预期末行为 `30 passed` 且 `### exit_code=0`（PostgreSQL 16.2 实测）。
 
 ### 1.4 运行服务
 
@@ -96,14 +96,14 @@ bash scripts/smoke.sh          # 起真实 uvicorn + curl 端到端冒烟，写 
 
 1. 用 `tests/helpers.py` 构造同一规则表的两个版本：base 的 `ITEM-A` 第二档 `rate_bp` 为 500，target 的 `ITEM-A` 第二档 `rate_bp` 为 700，其余字段一致。
 2. 执行：`python -m pytest tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after -v`
-3. 应看到：用例 PASSED；断言 changed 中恰有一条 `item_code=ITEM-A`，其 `changes` 唯一一项的 `field` 为规则表列名 `rate_bp`（不是数组下标写法），并同时给出 `section=tier`、`tier_index=2`、`path=tiers[2].rate_bp` 指明是哪一档；`before=500`、`after=700`、`before_display=5.00%`、`after_display=7.00%`。同一条还把列名 `rate_bp` 作为**顶层键**再暴露一次（`entry["rate_bp"]`），前后值、档位与路径与 `changes` 完全一致。该条的 `rate_bp` 顶层键是含全部改动的列表，另带 `changes_by_path` 完整索引。另有三个用例：`test_same_column_changed_in_two_tiers_is_never_lost` 断言同一列在两档都改时 `changes_by_path` 与 `rate_bp` 列表同时保住两处、无覆盖；`test_tier_inserted_in_the_middle_is_structural_not_a_value_change` 断言中间插入一档只报一条 `field=tier`、`change_type=tier_added` 的整档变更、不牵连后续档位；`test_tier_index_is_the_persisted_column_not_a_list_position` 断言只有 `tier_index=2` 一档时 `path` 仍是 `tiers[2].rate_bp`。
+3. 应看到：用例 PASSED；断言 changed 中恰有一条 `item_code=ITEM-A`，其 `changes` 唯一一项的 `field` 为规则表列名 `rate_bp`（不是数组下标写法），并同时给出 `section=tier`、`tier_index=2`、`path=tiers[tier_index=2].rate_bp` 指明是哪一档；`before=500`、`after=700`、`before_display=5.00%`、`after_display=7.00%`。同一条还把列名 `rate_bp` 作为**顶层键**再暴露一次（`entry["rate_bp"]`），前后值、档位与路径与 `changes` 完全一致。该条的 `rate_bp` 顶层键是含全部改动的列表，另带 `changes_by_path` 完整索引。另有三个用例：`test_same_column_changed_in_two_tiers_is_never_lost` 断言同一列在两档都改时 `changes_by_path` 与 `rate_bp` 列表同时保住两处、无覆盖；`test_tier_inserted_in_the_middle_is_structural_not_a_value_change` 断言中间插入一档只报一条 `field=tier`、`change_type=tier_added` 的整档变更、不牵连后续档位；`test_tier_index_is_the_persisted_column_not_a_list_position` 断言只有 `tier_index=2` 一档时 `path` 仍是 `tiers[tier_index=2].rate_bp`。
 4. 证据：`reports/ac1-diff.txt`（10 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言，以及「只改顺序只进 priority_changed、值与顺序同时改动时 priority 作为普通列出现在 changed 里、两个桶严格互斥」的用例）。
 
 ### AC2 impact_preview 执行前后 comm_calc_record 行数不变
 
 1. 在同一数据库中预先写入一条 `comm_calc_record`，并准备 90 天内的回款记录。
 2. 执行：`python -m pytest tests/test_impact_preview.py tests/test_sample_set.py -v`
-3. 应看到：15 passed；`test_impact_preview_does_not_write_records` 断言接口调用前后 `count_comm_calc_records` 均为 1；`test_sample_set_never_writes_calc_records` 对 POST 样例集路径再做一次同样断言；`test_payment_window_is_streamed_and_capped` 断言窗口按批读取、在硬上限处停止、窗口外记录不进批次，且只读取本 org 的记录；同组另断言受影响业务员数/合同数与手工计算一致、只取最近 90 天记录，以及 `sample_set` 只接受 4 个值字段（`amount_fen`/`paid_at`/`channel`/`member_level`），携带 `contract_id`/`staff_id` 标识字段或 `customer_name`/`phone`/`email`/`id_card` 等个人信息字段一律 422，超过 500 行也 422。
+3. 应看到：17 passed；`test_impact_preview_does_not_write_records` 断言接口调用前后 `count_comm_calc_records` 均为 1；`test_sample_set_never_writes_calc_records` 对 POST 样例集路径再做一次同样断言；`test_payment_window_is_streamed_and_capped` 断言窗口按批读取、在硬上限处停止、窗口外记录不进批次，且只读取本 org 的记录；同组另断言受影响业务员数/合同数与手工计算一致、只取最近 90 天记录，以及 `sample_set` 只接受 4 个值字段（`amount_fen`/`paid_at`/`channel`/`member_level`），携带 `contract_id`/`staff_id` 标识字段或 `customer_name`/`phone`/`email`/`id_card` 等个人信息字段一律 422，超过 500 行也 422。
 4. 真机复核：`bash scripts/smoke.sh` 打印 `row_count_before: 1` 与 `row_count_after: 1`。
 5. 证据：`reports/ac2-impact.txt`、`reports/live-smoke.txt`。
 
@@ -120,7 +120,7 @@ bash scripts/smoke.sh          # 起真实 uvicorn + curl 端到端冒烟，写 
 bash scripts/smoke.sh
 ```
 
-脚本会灌演示数据、起 uvicorn、并依次 curl：`/health` → GET diff（`changed` 含 `field=cap_fen` 50000→80000 与 `field=rate_bp`、`tier_index=2`、`path=tiers[2].rate_bp` 500→700）→ POST diff（样例集路径）→ 跨规则表 diff（422，detail 含两个规则表 id）→ 缺参（422）→ 调用前后 comm_calc_record 行数。证据：`reports/live-smoke.txt`。
+脚本会灌演示数据、起 uvicorn、并依次 curl：`/health` → GET diff（`changed` 含 `field=cap_fen` 50000→80000 与 `field=rate_bp`、`tier_index=2`、`path=tiers[tier_index=2].rate_bp` 500→700）→ POST diff（样例集路径）→ 跨规则表 diff（422，detail 含两个规则表 id）→ 缺参（422）→ 调用前后 comm_calc_record 行数。证据：`reports/live-smoke.txt`。
 
 ## 三、实测数字
 
@@ -129,11 +129,11 @@ bash scripts/smoke.sh
 - Python 3.11.9；pytest 9.2.0；FastAPI 0.136.1；SQLAlchemy 2.0.49；Pydantic 2.14.4；Alembic 1.18.4
 - 测试文件数：5（`tests/test_version_diff.py`、`tests/test_impact_preview.py`、`tests/test_sample_set.py`、`tests/test_diff_validation.py`、`tests/test_amount_format.py`）
 - 测试用例数：26（7 + 4 + 9 + 3 + 3）
-- 全量测试结果：SQLite `28 passed, 1 warning`、PostgreSQL 16.2 `28 passed`（同一套用例，由 pg_check 现场跑），两者退出码均 0（`reports/pytest-commission-diff.txt`、`reports/postgres-check.txt`）
+- 全量测试结果：SQLite `30 passed, 1 warning`、PostgreSQL 16.2 `30 passed`（同一套用例，由 pg_check 现场跑），两者退出码均 0（`reports/pytest-commission-diff.txt`、`reports/postgres-check.txt`）
 - 按验收标准分组：AC1 组 `10 passed`；AC2 组 `13 passed`；AC3 组 `3 passed`
 - 证据文件行数：`reports/ac1-diff.txt` 37 行、`reports/ac2-impact.txt` 40 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 53 行、`reports/postgres-check.txt` 45 行、`reports/live-smoke.txt` 34 行、`reports/alembic-check.txt` 25 行
 - 迁移：`alembic upgrade head` 在 SQLite 与 PostgreSQL 16.2 上各建出 6 张业务表 + `alembic_version`，退出码均 0
-- 源码规模：`app/` 1116 行 + `tests/` 766 行 = 1882 行 Python
+- 源码规模：`app/` 1123 行 + `tests/` 792 行 = 1915 行 Python
 
 ## 四、对接点（与其他工单 / 数据表的衔接）
 
@@ -184,7 +184,7 @@ seed_demo.py                    演示数据灌入脚本（虚构数据）
 python -m pytest -v
 ```
 
-预期：`28 passed`，退出码 0。PostgreSQL 上：`TEST_DATABASE_URL=<pg 地址> python -m pytest tests -q` 同样全绿（`python scripts/pg_check.py` 一条命令即可现场复现，需先 `pip install -r requirements-pg.txt`）。
+预期：`30 passed`，退出码 0。PostgreSQL 上：`TEST_DATABASE_URL=<pg 地址> python -m pytest tests -q` 同样全绿（`python scripts/pg_check.py` 一条命令即可现场复现，需先 `pip install -r requirements-pg.txt`）。
 
 ## 八、数据与保密
 
