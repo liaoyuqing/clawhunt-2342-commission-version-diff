@@ -1,5 +1,5 @@
 ### live smoke test (real HTTP via uvicorn, fabricated demo data)
-### generated: 2026-11-28T08:02:47Z
+### generated: 2026-11-28T08:30:00Z
 ### seed exit_code=0
 ### endpoints: GET|POST http://127.0.0.1:8138/api/admin/commission/versions/diff
 
@@ -8,15 +8,15 @@
 HTTP:200
 
 --- AC1 + AC2: GET diff base->target (changed lists tiers[2].rate_bp before/after; impact_preview) ---
-{"base_version":{"id":"19197ae8-8de8-4999-a86a-103c5a2852d3","version_no":1,"name":"base-version","rule_table_id":"2a10fbf6-7d1c-49b9-8567-3544f8286d6f"},"target_version":{"id":"a03f4112-50ef-492a-ae02-cc0d0655c377","version_no":2,"name":"target-version","rule_table_id":"2a10fbf6-7d1c-49b9-8567-3544f8286d6f"},"rule_table_id":"2a10fbf6-7d1c-49b9-8567-3544f8286d6f","added":[],"removed":[],"changed":[{"item_code":"ITEM-A","item_name":"会员服务","changes":[{"field":"cap_fen","section":"line","path":"cap_fen","tier_index":null,"before":50000,"after":80000,"before_display":"500.00 元","after_display":"800.00 元"},{"field":"rate_bp","section":"tier","path":"tiers[2].rate_bp","tier_index":2,"before":500,"after":700,"before_display":"5.00%","after_display":"7.00%"}],"cap_fen":{"section":"line","path":"cap_fen","tier_index":null,"before":50000,"after":80000,"before_display":"500.00 元","after_display":"800.00 元"},"rate_bp":{"section":"tier","path":"tiers[2].rate_bp","tier_index":2,"before":500,"after":700,"before_display":"5.00%","after_display":"7.00%"}}],"priority_changed":[],"impact_preview":{"window_days":90,"source":"payment_records","truncated":false,"record_count":2,"base_total_fen":6500,"target_total_fen":8500,"total_delta_fen":2000,"total_delta_display":"20.00 元","affected_staff_count":1,"affected_contract_count":1}}
+{"base_version":{"id":"9d9d05a4-7e20-4f85-b138-0bfc09bd60ad","version_no":1,"name":"base-version","rule_table_id":"d1d9fd7a-ae93-4466-93dd-4207d80460e2"},"target_version":{"id":"47a76321-28c1-4670-a8fe-8c244c9e84e4","version_no":2,"name":"target-version","rule_table_id":"d1d9fd7a-ae93-4466-93dd-4207d80460e2"},"rule_table_id":"d1d9fd7a-ae93-4466-93dd-4207d80460e2","added":[],"removed":[],"changed":[{"item_code":"ITEM-A","item_name":"会员服务","changes":[{"field":"cap_fen","section":"line","path":"cap_fen","tier_index":null,"change_type":null,"before":50000,"after":80000,"before_display":"500.00 元","after_display":"800.00 元"},{"field":"rate_bp","section":"tier","path":"tiers[2].rate_bp","tier_index":2,"change_type":null,"before":500,"after":700,"before_display":"5.00%","after_display":"7.00%"}],"cap_fen":{"section":"line","path":"cap_fen","tier_index":null,"before":50000,"after":80000,"before_display":"500.00 元","after_display":"800.00 元"},"rate_bp":{"section":"tier","path":"tiers[2].rate_bp","tier_index":2,"before":500,"after":700,"before_display":"5.00%","after_display":"7.00%"}}],"priority_changed":[],"impact_preview":{"window_days":90,"source":"payment_records","truncated":false,"record_count":2,"base_total_fen":6500,"target_total_fen":8500,"total_delta_fen":2000,"total_delta_display":"20.00 元","affected_staff_count":1,"affected_contract_count":1}}
 HTTP:200
 
 --- AC2: POST diff with a request-supplied fabricated sample_set ---
-{"base_version":{"id":"19197ae8-8de8-4999-a86a-103c5a2852d3","version_no":1,"name":"base-version","rule_table_id":"2a10fbf6-7d1c-49b9-8567-3544f8286d6f"},"target_version":{"id":"a03f4112-50ef-492a-ae02-cc0d0655c377","version_no":2,"name":"target-version","rule_table_id":"2a10fbf6-7d1c-49b9-8567-3544f8286d6f"},"rule_table_id":"2a10fbf6-7d1c-49b9-8567-3544f8286d6f","added":[],"removed":[],"changed":[{"item_code":"ITEM-A","item_name":"会员服务","changes":[{"field":"cap_fen","section":"line","path":"cap_fen","tier_index":null,"before":50000,"after":80000,"before_display":"500.00 元","after_display":"800.00 元"},{"field":"rate_bp","section":"tier","path":"tiers[2].rate_bp","tier_index":2,"before":500,"after":700,"before_display":"5.00%","after_display":"7.00%"}],"cap_fen":{"section":"line","path":"cap_fen","tier_index":null,"before":50000,"after":80000,"before_display":"500.00 元","after_display":"800.00 元"},"rate_bp":{"section":"tier","path":"tiers[2].rate_bp","tier_index":2,"before":500,"after":700,"before_display":"5.00%","after_display":"7.00%"}}],"priority_changed":[],"impact_preview":{"window_days":90,"source":"sample_set","truncated":false,"record_count":2,"base_total_fen":20000,"target_total_fen":28000,"total_delta_fen":8000,"total_delta_display":"80.00 元","affected_staff_count":2,"affected_contract_count":2}}
+{"base_version":{"id":"9d9d05a4-7e20-4f85-b138-0bfc09bd60ad","version_no":1,"name":"base-version","rule_table_id":"d1d9fd7a-ae93-4466-93dd-4207d80460e2"},"target_version":{"id":"47a76321-28c1-4670-a8fe-8c244c9e84e4","version_no":2,"name":"target-version","rule_table_id":"d1d9fd7a-ae93-4466-93dd-4207d80460e2"},"rule_table_id":"d1d9fd7a-ae93-4466-93dd-4207d80460e2","added":[],"removed":[],"changed":[{"item_code":"ITEM-A","item_name":"会员服务","changes":[{"field":"cap_fen","section":"line","path":"cap_fen","tier_index":null,"change_type":null,"before":50000,"after":80000,"before_display":"500.00 元","after_display":"800.00 元"},{"field":"rate_bp","section":"tier","path":"tiers[2].rate_bp","tier_index":2,"change_type":null,"before":500,"after":700,"before_display":"5.00%","after_display":"7.00%"}],"cap_fen":{"section":"line","path":"cap_fen","tier_index":null,"before":50000,"after":80000,"before_display":"500.00 元","after_display":"800.00 元"},"rate_bp":{"section":"tier","path":"tiers[2].rate_bp","tier_index":2,"before":500,"after":700,"before_display":"5.00%","after_display":"7.00%"}}],"priority_changed":[],"impact_preview":{"window_days":90,"source":"sample_set","truncated":false,"record_count":2,"base_total_fen":20000,"target_total_fen":28000,"total_delta_fen":8000,"total_delta_display":"80.00 元","affected_staff_count":2,"affected_contract_count":2}}
 HTTP:200
 
 --- AC3: cross rule-table -> 422 (detail carries both rule_table ids) ---
-{"detail":"base 与 target 必须属于同一规则表：base 属规则表 2a10fbf6-7d1c-49b9-8567-3544f8286d6f，target 属规则表 230f4eaf-816e-4309-9659-658494a3e5a0"}
+{"detail":"base 与 target 必须属于同一规则表：base 属规则表 d1d9fd7a-ae93-4466-93dd-4207d80460e2，target 属规则表 b74010e2-6f51-42a8-a073-0b0211af3f7f"}
 HTTP:422
 
 --- AC3: missing target -> 422 ---
@@ -27,7 +27,7 @@ HTTP:422
 top_level_key rate_bp present: True
 rate_bp before/after: 500 -> 700
 tier_index: 2 path: tiers[2].rate_bp
-detailed changes entry: {"field": "cap_fen", "section": "line", "path": "cap_fen", "tier_index": null, "before": 50000, "after": 80000, "before_display": "500.00 Ԫ", "after_display": "800.00 Ԫ"}
+detailed changes entry: {"field": "cap_fen", "section": "line", "path": "cap_fen", "tier_index": null, "change_type": null, "before": 50000, "after": 80000, "before_display": "500.00 Ԫ", "after_display": "800.00 Ԫ"}
 
 --- AC2: comm_calc_record row count before and after a diff call ---
 row_count_before: 1

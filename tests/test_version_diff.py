@@ -141,3 +141,72 @@ def test_priority_change_is_reported_even_when_a_field_also_changes(client, db_s
     assert "ITEM-A" not in {row["item_code"] for row in body["changed"]}
     # ITEM-B kept its order, so it must not appear in priority_changed.
     assert "ITEM-B" not in reordered
+
+
+def test_tier_inserted_in_the_middle_is_structural_not_a_value_change(client, db_session):
+    """Inserting a tier must not be reported as false value changes downstream.
+
+    Tiers are aligned on the persisted ``tier_index`` column, and a tier takes
+    part in a column-by-column comparison only when it exists on BOTH sides.
+    A tier that only exists on one side is reported once as a structural
+    ``tier_added`` / ``tier_removed`` change carrying the whole tier, so the
+    following tiers are never misread as changed.
+    """
+    from app.commission.models.commission_rule_version import CommissionRuleTier
+    from tests.helpers import ORG, SITE, ACTOR
+
+    table = make_rule_table(db_session, "table-a")
+    base = make_version(db_session, table.id, 1, "v1")
+    target = make_version(db_session, table.id, 2, "v2")
+    base_line = make_line(db_session, table.id, base.id, "ITEM-A", tiers=[(0, 300), (100000, 500)])
+    target_line = make_line(db_session, table.id, target.id, "ITEM-A", tiers=[(0, 300)])
+    # Target gains a tier at position 2 and pushes the old tier 2 to position 3.
+    for index, (from_cents, rate_bp) in ((2, (100000, 500)), (3, (200000, 900))):
+        db_session.add(CommissionRuleTier(
+            rule_line_id=target_line.id, tier_index=index,
+            from_cents=from_cents, rate_bp=rate_bp,
+            org_id=ORG, site_id=SITE, created_by=ACTOR,
+        ))
+    db_session.commit()
+
+    resp = client.get(DIFF_URL, params={"base": base.id, "target": target.id})
+    assert resp.status_code == 200, resp.text
+    entry = resp.json()["changed"][0]
+    structural = [c for c in entry["changes"] if c.get("change_type")]
+    assert len(structural) == 1
+    assert structural[0]["change_type"] == "tier_added"
+    assert structural[0]["tier_index"] == 3
+    assert structural[0]["path"] == "tiers[3]"
+    assert structural[0]["before"] is None
+    assert structural[0]["after"] == {"from_cents": 200000, "rate_bp": 900}
+    # The tiers that exist on both sides are equal, so no column change is
+    # invented for them.
+    assert [c for c in entry["changes"] if c.get("section") == "tier" and not c.get("change_type")] == []
+
+
+def test_tier_index_is_the_persisted_column_not_a_list_position(client, db_session):
+    """A line holding only tier index 2 still reports path tiers[2].rate_bp."""
+    from app.commission.models.commission_rule_version import CommissionRuleTier
+    from tests.helpers import ORG, SITE, ACTOR
+
+    table = make_rule_table(db_session, "table-a")
+    base = make_version(db_session, table.id, 1, "v1")
+    target = make_version(db_session, table.id, 2, "v2")
+    base_line = make_line(db_session, table.id, base.id, "ITEM-A")
+    target_line = make_line(db_session, table.id, target.id, "ITEM-A")
+    for line, rate in ((base_line, 500), (target_line, 700)):
+        db_session.add(CommissionRuleTier(
+            rule_line_id=line.id, tier_index=2, from_cents=100000, rate_bp=rate,
+            org_id=ORG, site_id=SITE, created_by=ACTOR,
+        ))
+    db_session.commit()
+
+    resp = client.get(DIFF_URL, params={"base": base.id, "target": target.id})
+    assert resp.status_code == 200, resp.text
+    changes = resp.json()["changed"][0]["changes"]
+    assert len(changes) == 1
+    assert changes[0]["field"] == "rate_bp"
+    assert changes[0]["tier_index"] == 2
+    assert changes[0]["path"] == "tiers[2].rate_bp"
+    assert changes[0]["before"] == 500
+    assert changes[0]["after"] == 700

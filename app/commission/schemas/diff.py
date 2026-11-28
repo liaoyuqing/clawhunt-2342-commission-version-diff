@@ -50,15 +50,20 @@ class FieldChange(BaseModel):
 
     ``field`` is the rule-table column name and matches the database column:
     ``from_cents``, ``rate_bp``, ``discount_factor``, ``cap_fen``,
-    ``alloc_ratio``, or ``conditions.<key>``. ``section`` says which part of the
-    rule row it belongs to, ``path`` locates it precisely, and ``tier_index`` is
-    set only for tiered columns so the exact tier is never ambiguous.
+    ``alloc_ratio``, ``conditions.<key>``, or ``tier`` for a whole tier that
+    appeared or disappeared. ``section`` says which part of the rule row it
+    belongs to, ``path`` locates it precisely, ``tier_index`` is set only for
+    tiered columns, and ``change_type`` is set only for a structural tier
+    add/remove so a caller can tell it apart from a column value change.
     """
 
     field: str
     section: str = "line"
     path: str = ""
     tier_index: Optional[int] = None
+    # Set only when the change is a whole tier appearing or disappearing, so a
+    # caller can tell a structural tier add/remove from a column value change.
+    change_type: Optional[str] = None
     before: Any = None
     after: Any = None
     before_display: Any = None

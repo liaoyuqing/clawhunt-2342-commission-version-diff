@@ -39,6 +39,13 @@ def _tier_display(sub_field: str, value: Any) -> Any:
     return rate_bp_to_display(value)
 
 
+def _tier_snapshot(tier: Any) -> dict | None:
+    """A whole tier as it exists (or None when the tier is absent)."""
+    if tier is None:
+        return None
+    return {"from_cents": tier.from_cents, "rate_bp": tier.rate_bp}
+
+
 def build_line_payload(line: Any, tiers: Iterable[Any]) -> dict:
     ordered = sorted(tiers, key=lambda t: t.tier_index)
     return {
@@ -117,6 +124,26 @@ def compare_line(
     for index in sorted(set(base_by_index) | set(target_by_index)):
         base_tier = base_by_index.get(index)
         target_tier = target_by_index.get(index)
+        if base_tier is None or target_tier is None:
+            # Structural add or removal of a whole tier. It is reported as ONE
+            # tier-level change carrying the whole tier on both sides, not
+            # expanded into one from_cents / rate_bp change per column. This is
+            # what keeps a tier inserted or dropped in the middle from looking
+            # like a value change on every following tier: a tier only takes
+            # part in a column-by-column comparison when it exists on BOTH
+            # sides. The tier_index still names the exact position.
+            changes.append({
+                "field": "tier",
+                "section": "tier",
+                "path": f"tiers[{index}]",
+                "tier_index": index,
+                "change_type": "tier_added" if base_tier is None else "tier_removed",
+                "before": _tier_snapshot(base_tier),
+                "after": _tier_snapshot(target_tier),
+                "before_display": _tier_snapshot(base_tier),
+                "after_display": _tier_snapshot(target_tier),
+            })
+            continue
         for sub_field in TIER_FIELDS:
             before = getattr(base_tier, sub_field) if base_tier is not None else None
             after = getattr(target_tier, sub_field) if target_tier is not None else None

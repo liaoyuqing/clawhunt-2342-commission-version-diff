@@ -139,6 +139,11 @@ components:
           - type: integer
           - type: 'null'
           title: Tier Index
+        change_type:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Change Type
         before:
           title: Before
         after:

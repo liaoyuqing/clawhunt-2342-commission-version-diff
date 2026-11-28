@@ -4,6 +4,7 @@
 
 - 差异按 `item_code` 对齐：base 有 target 无为 removed，target 有 base 无为 added，两边都有且字段不同为 changed。`changed` 的每一条既带 `changes` 明细数组，也把**改动的列名直接做成该条的顶层键**（如 `entry["rate_bp"]["before"]` / `["after"]`），调用方不必遍历数组；同一条规则行里同一列在多档都改动时，该列的键改用路径（`tiers[2].rate_bp`）避免冲突。`priority` 是规则行的普通列：一行既有值变化又有顺序变化时，在 changed 里多一条 `field=priority`；只有顺序变化的行进 priority_changed。两个桶严格互斥（一行只出现在其中一个）。
 - changed 逐字段列出前后值，`field` 一律是规则表列名，与数据库列名逐字对应：`from_cents`、`rate_bp`、`discount_factor`、`cap_fen`、`alloc_ratio`、`conditions.<key>`。阶梯列另外给出 `section=tier`、`tier_index=<档位>` 与 `path=tiers[<档位>].rate_bp`，所以「第 2 档的 rate_bp」既有列名也有档位，调用方不需要解析数组下标。
+- 阶梯按数据库列 `tier_index`（持久化的档位号）对齐，不是按数组位置。某一档只在一侧存在时，报一条整档增删的结构性变更（`field=tier`、`change_type=tier_added`/`tier_removed`、`before`/`after` 各为整档的快照或 null），不会把它展开成逐列变化，因此不会让后面的档位被误判为「值改了」。只有两侧都存在的同一 `tier_index` 才做逐列比较。
 - impact_preview 用最近 90 天的回款记录（或请求中指定的虚构样例集）分别按两个版本试算，返回总额变化、受影响业务员数、受影响合同数。
 - **试算只在内存中进行，不写入 comm_calc_record，也不新增任何计算记录。**
 - 金额字段同时返回分值与格式化展示值。所有金额以「分」存整数。
@@ -95,8 +96,8 @@ bash scripts/smoke.sh          # 起真实 uvicorn + curl 端到端冒烟，写 
 
 1. 用 `tests/helpers.py` 构造同一规则表的两个版本：base 的 `ITEM-A` 第二档 `rate_bp` 为 500，target 的 `ITEM-A` 第二档 `rate_bp` 为 700，其余字段一致。
 2. 执行：`python -m pytest tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after -v`
-3. 应看到：用例 PASSED；断言 changed 中恰有一条 `item_code=ITEM-A`，其 `changes` 唯一一项的 `field` 为规则表列名 `rate_bp`（不是数组下标写法），并同时给出 `section=tier`、`tier_index=2`、`path=tiers[2].rate_bp` 指明是哪一档；`before=500`、`after=700`、`before_display=5.00%`、`after_display=7.00%`。同一条还把列名 `rate_bp` 作为**顶层键**再暴露一次（`entry["rate_bp"]`），前后值、档位与路径与 `changes` 完全一致。
-4. 证据：`reports/ac1-diff.txt`（7 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言，以及「只改顺序只进 priority_changed、值与顺序同时改动时 priority 作为普通列出现在 changed 里、两个桶严格互斥」的用例）。
+3. 应看到：用例 PASSED；断言 changed 中恰有一条 `item_code=ITEM-A`，其 `changes` 唯一一项的 `field` 为规则表列名 `rate_bp`（不是数组下标写法），并同时给出 `section=tier`、`tier_index=2`、`path=tiers[2].rate_bp` 指明是哪一档；`before=500`、`after=700`、`before_display=5.00%`、`after_display=7.00%`。同一条还把列名 `rate_bp` 作为**顶层键**再暴露一次（`entry["rate_bp"]`），前后值、档位与路径与 `changes` 完全一致。另有两个用例盯阶梯结构：`test_tier_inserted_in_the_middle_is_structural_not_a_value_change` 断言中间插入一档只报一条 `field=tier`、`change_type=tier_added` 的整档变更、不牵连后续档位；`test_tier_index_is_the_persisted_column_not_a_list_position` 断言只有 `tier_index=2` 一档时 `path` 仍是 `tiers[2].rate_bp`。
+4. 证据：`reports/ac1-diff.txt`（9 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言，以及「只改顺序只进 priority_changed、值与顺序同时改动时 priority 作为普通列出现在 changed 里、两个桶严格互斥」的用例）。
 
 ### AC2 impact_preview 执行前后 comm_calc_record 行数不变
 
@@ -127,12 +128,12 @@ bash scripts/smoke.sh
 
 - Python 3.11.9；pytest 9.2.0；FastAPI 0.136.1；SQLAlchemy 2.0.49；Pydantic 2.14.4；Alembic 1.18.4
 - 测试文件数：5（`tests/test_version_diff.py`、`tests/test_impact_preview.py`、`tests/test_sample_set.py`、`tests/test_diff_validation.py`、`tests/test_amount_format.py`）
-- 测试用例数：23（4 + 4 + 9 + 3 + 3）
-- 全量测试结果：SQLite `23 passed, 1 warning`、PostgreSQL 16.2 `23 passed`（同一套用例，由 pg_check 现场跑），两者退出码均 0（`reports/pytest-commission-diff.txt`、`reports/postgres-check.txt`）
-- 按验收标准分组：AC1 组 `7 passed`；AC2 组 `13 passed`；AC3 组 `3 passed`
-- 证据文件行数：`reports/ac1-diff.txt` 34 行、`reports/ac2-impact.txt` 40 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 50 行、`reports/postgres-check.txt` 45 行、`reports/live-smoke.txt` 28 行、`reports/alembic-check.txt` 25 行
+- 测试用例数：25（6 + 4 + 9 + 3 + 3）
+- 全量测试结果：SQLite `25 passed, 1 warning`、PostgreSQL 16.2 `25 passed`（同一套用例，由 pg_check 现场跑），两者退出码均 0（`reports/pytest-commission-diff.txt`、`reports/postgres-check.txt`）
+- 按验收标准分组：AC1 组 `9 passed`；AC2 组 `13 passed`；AC3 组 `3 passed`
+- 证据文件行数：`reports/ac1-diff.txt` 36 行、`reports/ac2-impact.txt` 40 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 52 行、`reports/postgres-check.txt` 45 行、`reports/live-smoke.txt` 34 行、`reports/alembic-check.txt` 25 行
 - 迁移：`alembic upgrade head` 在 SQLite 与 PostgreSQL 16.2 上各建出 6 张业务表 + `alembic_version`，退出码均 0
-- 源码规模：`app/` 1021 行 + `tests/` 625 行 = 1646 行 Python
+- 源码规模：`app/` 1082 行 + `tests/` 710 行 = 1792 行 Python
 
 ## 四、对接点（与其他工单 / 数据表的衔接）
 

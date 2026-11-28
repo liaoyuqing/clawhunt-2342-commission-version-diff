@@ -1,6 +1,6 @@
 ### Full suite
 ### command: python -m pytest tests -v
-### generated: 2026-11-28T08:03:16Z
+### generated: 2026-11-28T08:32:09Z
 
 C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
 The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
@@ -13,31 +13,33 @@ rootdir: E:\AI½Óµ¥\Clawhunt-2\delivery\work\2342
 configfile: pytest.ini
 plugins: asyncio-1.5.0, cov-7.1.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collecting ... collected 23 items
+collecting ... collected 25 items
 
 tests/test_amount_format.py::test_fen_to_display PASSED                  [  4%]
 tests/test_amount_format.py::test_rate_bp_to_display PASSED              [  8%]
-tests/test_amount_format.py::test_ratio_to_display PASSED                [ 13%]
-tests/test_diff_validation.py::test_different_rule_tables_return_422 PASSED [ 17%]
-tests/test_diff_validation.py::test_missing_params_return_422 PASSED     [ 21%]
-tests/test_diff_validation.py::test_same_version_diff_is_empty PASSED    [ 26%]
-tests/test_impact_preview.py::test_impact_preview_does_not_write_records PASSED [ 30%]
-tests/test_impact_preview.py::test_impact_preview_counts_staff_and_contracts PASSED [ 34%]
-tests/test_impact_preview.py::test_uses_last_90_days_records PASSED      [ 39%]
-tests/test_impact_preview.py::test_payment_window_is_streamed_and_capped PASSED [ 43%]
-tests/test_sample_set.py::test_sample_set_replaces_payment_records PASSED [ 47%]
-tests/test_sample_set.py::test_sample_set_never_writes_calc_records PASSED [ 52%]
-tests/test_sample_set.py::test_malformed_sample_set_returns_422 PASSED   [ 56%]
-tests/test_sample_set.py::test_sample_set_rejects_identifiers PASSED     [ 60%]
-tests/test_sample_set.py::test_sample_set_rejects_personal_fields PASSED [ 65%]
-tests/test_sample_set.py::test_parse_sample_set_synthesises_identifiers PASSED [ 69%]
-tests/test_sample_set.py::test_parse_sample_set_rejects_missing_field PASSED [ 73%]
-tests/test_sample_set.py::test_parse_sample_set_caps_row_count PASSED    [ 78%]
-tests/test_sample_set.py::test_parse_sample_set_rejects_personal_fields PASSED [ 82%]
-tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after PASSED [ 86%]
-tests/test_version_diff.py::test_added_removed_priority_changed PASSED   [ 91%]
-tests/test_version_diff.py::test_amount_returns_both_cents_and_formatted PASSED [ 95%]
-tests/test_version_diff.py::test_priority_change_is_reported_even_when_a_field_also_changes PASSED [100%]
+tests/test_amount_format.py::test_ratio_to_display PASSED                [ 12%]
+tests/test_diff_validation.py::test_different_rule_tables_return_422 PASSED [ 16%]
+tests/test_diff_validation.py::test_missing_params_return_422 PASSED     [ 20%]
+tests/test_diff_validation.py::test_same_version_diff_is_empty PASSED    [ 24%]
+tests/test_impact_preview.py::test_impact_preview_does_not_write_records PASSED [ 28%]
+tests/test_impact_preview.py::test_impact_preview_counts_staff_and_contracts PASSED [ 32%]
+tests/test_impact_preview.py::test_uses_last_90_days_records PASSED      [ 36%]
+tests/test_impact_preview.py::test_payment_window_is_streamed_and_capped PASSED [ 40%]
+tests/test_sample_set.py::test_sample_set_replaces_payment_records PASSED [ 44%]
+tests/test_sample_set.py::test_sample_set_never_writes_calc_records PASSED [ 48%]
+tests/test_sample_set.py::test_malformed_sample_set_returns_422 PASSED   [ 52%]
+tests/test_sample_set.py::test_sample_set_rejects_identifiers PASSED     [ 56%]
+tests/test_sample_set.py::test_sample_set_rejects_personal_fields PASSED [ 60%]
+tests/test_sample_set.py::test_parse_sample_set_synthesises_identifiers PASSED [ 64%]
+tests/test_sample_set.py::test_parse_sample_set_rejects_missing_field PASSED [ 68%]
+tests/test_sample_set.py::test_parse_sample_set_caps_row_count PASSED    [ 72%]
+tests/test_sample_set.py::test_parse_sample_set_rejects_personal_fields PASSED [ 76%]
+tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after PASSED [ 80%]
+tests/test_version_diff.py::test_added_removed_priority_changed PASSED   [ 84%]
+tests/test_version_diff.py::test_amount_returns_both_cents_and_formatted PASSED [ 88%]
+tests/test_version_diff.py::test_priority_change_is_reported_even_when_a_field_also_changes PASSED [ 92%]
+tests/test_version_diff.py::test_tier_inserted_in_the_middle_is_structural_not_a_value_change PASSED [ 96%]
+tests/test_version_diff.py::test_tier_index_is_the_persisted_column_not_a_list_position PASSED [100%]
 
 ============================== warnings summary ===============================
 D:\ai\ComfyUI-aki-v1.7\python\Lib\site-packages\starlette\testclient.py:45
@@ -45,6 +47,6 @@ D:\ai\ComfyUI-aki-v1.7\python\Lib\site-packages\starlette\testclient.py:45
     _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-======================== 23 passed, 1 warning in 0.46s ========================
+======================== 25 passed, 1 warning in 0.52s ========================
 
 ### exit_code=0
