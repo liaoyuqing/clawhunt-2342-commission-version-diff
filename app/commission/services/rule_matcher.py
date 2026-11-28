@@ -201,22 +201,20 @@ def align_versions(base_lines: dict, target_lines: dict) -> dict:
         target_line, target_tiers = target_lines[code]
         changes = compare_line(base_line, base_tiers, target_line, target_tiers)
         reordered = base_line.priority != target_line.priority
+        if reordered:
+            # Order is its own axis and gets its own bucket. ``changed`` carries
+            # only the value fields of the rule row (cap_fen, discount_factor,
+            # alloc_ratio and the tier columns), which is the "field-level
+            # difference" the caller asked for. A line that both changed a value
+            # and moved appears in BOTH buckets, each with only its own kind of
+            # difference; order is never smuggled into ``changed`` and there is
+            # no cross-reference flag to decode.
+            priority_changed.append({
+                "item_code": code,
+                "before_priority": base_line.priority,
+                "after_priority": target_line.priority,
+            })
         if changes:
-            if reordered:
-                # priority is a rule-line column like any other, so a reorder on
-                # a line that also changed a value is reported as a normal field
-                # change of that column, in the same bucket. A line whose only
-                # difference is the order goes to priority_changed instead.
-                changes.insert(0, {
-                    "field": "priority",
-                    "section": "line",
-                    "path": "priority",
-                    "tier_index": None,
-                    "before": base_line.priority,
-                    "after": target_line.priority,
-                    "before_display": str(base_line.priority),
-                    "after_display": str(target_line.priority),
-                })
             entry = {
                 "item_code": code,
                 "item_name": target_line.item_name,
@@ -224,9 +222,9 @@ def align_versions(base_lines: dict, target_lines: dict) -> dict:
             }
             # Two complete, non-lossy views of the same changes are exposed so
             # no caller has to walk the list and nothing is ever dropped:
-            #   changes_by_path — every change keyed by its unique path
-            #     (``rate_bp``, ``tiers[tier_index=2].rate_bp``).
-            #   <column name> — ALWAYS a list of every change of that column,
+            #   changes_by_path - every change keyed by its unique path
+            #     (rate_bp, tiers[tier_index=2].rate_bp).
+            #   <column name> - ALWAYS a list of every change of that column,
             #     in path order, so a column changed in several tiers lists all
             #     of them (tier 1 and tier 2) rather than only the first.
             def _view(change: dict) -> dict:
@@ -250,16 +248,6 @@ def align_versions(base_lines: dict, target_lines: dict) -> dict:
                     continue  # never shadow the envelope keys
                 entry[field_name] = [_view(c) for c in group]
             changed.append(entry)
-        elif reordered:
-            # Order-only difference: nothing else changed, so this line is
-            # reported in priority_changed and *not* in changed. The buckets are
-            # strictly disjoint — one line appears in exactly one of them, and a
-            # reorder is never expressed as a flag on another bucket.
-            priority_changed.append({
-                "item_code": code,
-                "before_priority": base_line.priority,
-                "after_priority": target_line.priority,
-            })
 
     return {
         "added": added,

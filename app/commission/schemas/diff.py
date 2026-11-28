@@ -96,9 +96,9 @@ class PriorityChangedLine(BaseModel):
     """A line whose *only* difference is its position in the evaluation order.
 
     The buckets are strictly disjoint: a line appears in exactly one of
-    ``changed`` and ``priority_changed``. A line that moved and also changed a
-    value is reported in ``changed`` with a normal ``priority`` field change
-    (section "line", path "priority"), so no caller has to correlate two
+    ``changed`` and ``priority_changed``. They are orthogonal: a line that moved
+    and also changed a value appears in BOTH buckets, each carrying only its
+    own kind of difference; ``changed`` never carries a priority pseudo-field.
     buckets to learn that a line was reordered.
     """
 

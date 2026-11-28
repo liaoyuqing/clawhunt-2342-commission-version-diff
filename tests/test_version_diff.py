@@ -94,12 +94,13 @@ def test_amount_returns_both_cents_and_formatted(client, db_session):
 
 
 def test_priority_change_is_reported_even_when_a_field_also_changes(client, db_session):
-    """A reorder must never be hidden behind a field change.
+    """Order and value changes are kept in separate, non-overlapping buckets.
 
-    The line changes its second-tier rate_bp *and* its order. It belongs in both
-    buckets: ``changed`` for the field, ``priority_changed`` for the order. A
-    line whose only difference is the order still appears in
-    ``priority_changed`` with an empty ``changed`` entry for that code.
+    A line that changes a value *and* moves must be visible on both axes: the
+    value diff in ``changed`` and the order diff in ``priority_changed``. The
+    two buckets never mix: ``changed`` holds only value-field changes (never a
+    priority pseudo-field), and ``priority_changed`` holds only order changes
+    (never a value flag), so no caller has to decode a cross-reference.
     """
     table = make_rule_table(db_session, "table-a")
     base = make_version(db_session, table.id, 1, "v1")
@@ -110,7 +111,7 @@ def test_priority_change_is_reported_even_when_a_field_also_changes(client, db_s
     make_line(db_session, table.id, target.id, "ITEM-A", priority=2, tiers=[(0, 300)])
     # ITEM-B: order kept, one tier value changed -> changed bucket only.
     make_line(db_session, table.id, target.id, "ITEM-B", priority=2, tiers=[(0, 450)])
-    # ITEM-C: both a field change and a new order -> both buckets.
+    # ITEM-C: both a value change and a new order -> both buckets, cleanly split.
     make_line(db_session, table.id, base.id, "ITEM-C", priority=3, tiers=[(0, 600)])
     make_line(db_session, table.id, target.id, "ITEM-C", priority=1, tiers=[(0, 700)])
 
@@ -118,30 +119,26 @@ def test_priority_change_is_reported_even_when_a_field_also_changes(client, db_s
     assert resp.status_code == 200, resp.text
     body = resp.json()
 
+    # changed: ITEM-C's value diff plus ITEM-B's; no priority pseudo-field.
     assert sorted(row["item_code"] for row in body["changed"]) == ["ITEM-B", "ITEM-C"]
     item_c = next(row for row in body["changed"] if row["item_code"] == "ITEM-C")
-    # A reorder on a line that also changed a value is a normal field change of
-    # the priority column, so the caller never has to read two buckets.
-    assert [c["field"] for c in item_c["changes"]] == ["priority", "rate_bp"]
-    assert item_c["changes"][0]["before"] == 3
-    assert item_c["changes"][0]["after"] == 1
-    assert item_c["changes"][1]["before"] == 600
-    assert item_c["changes"][1]["after"] == 700
-    # Same information on the top-level column keys (each a complete list).
-    assert item_c["priority"][0]["before"] == 3
-    assert item_c["priority"][0]["after"] == 1
-    assert item_c["rate_bp"][0]["before"] == 600
+    assert [c["field"] for c in item_c["changes"]] == ["rate_bp"]
+    assert item_c["changes"][0]["before"] == 600
+    assert item_c["changes"][0]["after"] == 700
     assert item_c["rate_bp"][0]["after"] == 700
+    # order is NOT smuggled into the changed bucket
+    assert "priority" not in item_c
+    assert "priority" not in [c["field"] for c in item_c["changes"]]
 
     reordered = {row["item_code"]: row for row in body["priority_changed"]}
-    # Only ITEM-A is order-only, so only ITEM-A is in this bucket. The buckets
-    # are strictly disjoint: ITEM-C lives in changed and nowhere else.
-    assert sorted(reordered) == ["ITEM-A"]
+    # ITEM-A moved only, ITEM-C moved and changed: both are order changes.
+    assert sorted(reordered) == ["ITEM-A", "ITEM-C"]
     assert reordered["ITEM-A"]["before_priority"] == 1
     assert reordered["ITEM-A"]["after_priority"] == 2
-    assert "also_value_changed" not in reordered["ITEM-A"]
-    # ITEM-A only moved: it must not be reported as a value change.
-    assert "ITEM-A" not in {row["item_code"] for row in body["changed"]}
+    assert reordered["ITEM-C"]["before_priority"] == 3
+    assert reordered["ITEM-C"]["after_priority"] == 1
+    # the order bucket carries no value fields and no cross-reference flag
+    assert set(reordered["ITEM-C"]) == {"item_code", "before_priority", "after_priority"}
     # ITEM-B kept its order, so it must not appear in priority_changed.
     assert "ITEM-B" not in reordered
 

@@ -2,7 +2,7 @@
 
 会员空间平台 · 提成规则表模块。实现 `GET /api/admin/commission/versions/diff?base={vid1}&target={vid2}`（另有 `POST` 同路径，接受 `sample_set` 虚构样例集），返回两个规则版本之间的四类差异（added / removed / changed / priority_changed）与影响预估（impact_preview）。
 
-- 差异按 `item_code` 对齐：base 有 target 无为 removed，target 有 base 无为 added，两边都有且字段不同为 changed。`changed` 的每一条既带 `changes` 明细数组，也把**改动的列名直接做成该条的顶层键**（如 `entry["rate_bp"][0]["before"]` / `["after"]`），调用方不必遍历数组；此外每条还给出**完整且不冲突**的 `changes_by_path`（每个改动按唯一路径做键，如 `rate_bp`、`tiers[tier_index=2].rate_bp`）。顶层列名键**一律是该列全部改动的列表、按路径顺序排列**，同一列在多档都改时两处都在列表里、一个不丢、也绝不互相覆盖。`priority` 是规则行的普通列：一行既有值变化又有顺序变化时，在 changed 里多一条 `field=priority`；只有顺序变化的行进 priority_changed。两个桶严格互斥（一行只出现在其中一个）。
+- 差异按 `item_code` 对齐：base 有 target 无为 removed，target 有 base 无为 added，两边都有且字段不同为 changed。`changed` 的每一条既带 `changes` 明细数组，也把**改动的列名直接做成该条的顶层键**（如 `entry["rate_bp"][0]["before"]` / `["after"]`），调用方不必遍历数组；此外每条还给出**完整且不冲突**的 `changes_by_path`（每个改动按唯一路径做键，如 `rate_bp`、`tiers[tier_index=2].rate_bp`）。顶层列名键**一律是该列全部改动的列表、按路径顺序排列**，同一列在多档都改时两处都在列表里、一个不丢、也绝不互相覆盖。`changed` 只装值字段差异（cap_fen/discount_factor/alloc_ratio 与阶梯列），`priority_changed` 只装顺序变化，两者是正交的两个桶：一行既有值变化又有顺序变化时**同时出现在两个桶**，各自只带自己那一类差异，changed 里绝不掺 priority 伪字段、priority_changed 里也不带值标记，调用方无需解码交叉引用。
 - changed 逐字段列出前后值，`field` 一律是规则表列名，与数据库列名逐字对应：`from_cents`、`rate_bp`、`discount_factor`、`cap_fen`、`alloc_ratio`、`conditions.<key>`。阶梯列另外给出 `section=tier`、`tier_index=<档位>` 与 `path=tiers[tier_index=<档位>].rate_bp`，所以「第 2 档的 rate_bp」既有列名也有档位，调用方不需要解析数组下标。
 - 阶梯按数据库列 `tier_index`（持久化的档位号）对齐，不是按数组位置。某一档只在一侧存在时，报一条整档增删的结构性变更（`field=tier`、`change_type=tier_added`/`tier_removed`、`before`/`after` 各为整档的快照或 null），不会把它展开成逐列变化，因此不会让后面的档位被误判为「值改了」。只有两侧都存在的同一 `tier_index` 才做逐列比较。
 - impact_preview 用最近 90 天的回款记录（或请求中指定的虚构样例集）分别按两个版本试算，返回总额变化、受影响业务员数、受影响合同数。
@@ -98,7 +98,7 @@ bash scripts/smoke.sh          # 起真实 uvicorn + curl 端到端冒烟，写 
 1. 用 `tests/helpers.py` 构造同一规则表的两个版本：base 的 `ITEM-A` 第二档 `rate_bp` 为 500，target 的 `ITEM-A` 第二档 `rate_bp` 为 700，其余字段一致。
 2. 执行：`python -m pytest tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after -v`
 3. 应看到：用例 PASSED；断言 changed 中恰有一条 `item_code=ITEM-A`，其 `changes` 唯一一项的 `field` 为规则表列名 `rate_bp`（不是数组下标写法），并同时给出 `section=tier`、`tier_index=2`、`path=tiers[tier_index=2].rate_bp` 指明是哪一档；`before=500`、`after=700`、`before_display=5.00%`、`after_display=7.00%`。同一条还把列名 `rate_bp` 作为**顶层键**再暴露（`entry["rate_bp"][0]`），前后值、档位与路径与 `changes` 完全一致。该条的 `rate_bp` 顶层键是含全部改动的列表，另带 `changes_by_path` 完整索引。另有三个用例：`test_same_column_changed_in_two_tiers_is_never_lost` 断言同一列在两档都改时 `changes_by_path` 与 `rate_bp` 列表同时保住两处、无覆盖；`test_tier_inserted_in_the_middle_is_structural_not_a_value_change` 断言中间插入一档只报一条 `field=tier`、`change_type=tier_added` 的整档变更、不牵连后续档位；`test_tier_index_is_the_persisted_column_not_a_list_position` 断言只有 `tier_index=2` 一档时 `path` 仍是 `tiers[tier_index=2].rate_bp`。
-4. 证据：`reports/ac1-diff.txt`（10 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言，以及「只改顺序只进 priority_changed、值与顺序同时改动时 priority 作为普通列出现在 changed 里、两个桶严格互斥」的用例）。
+4. 证据：`reports/ac1-diff.txt`（10 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言，以及「只改顺序进 priority_changed、值与顺序同时改动时分别进两个桶、priority 绝不掺进 changed」的用例）。
 
 ### AC2 impact_preview 执行前后 comm_calc_record 行数不变
 
@@ -134,7 +134,7 @@ bash scripts/smoke.sh
 - 按验收标准分组：AC1 组 `10 passed`；AC2 组 `38 passed`；AC3 组 `3 passed`
 - 证据文件行数：`reports/ac1-diff.txt` 37 行、`reports/ac2-impact.txt` 65 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 78 行、`reports/postgres-check.txt` 45 行、`reports/live-smoke.txt` 42 行、`reports/alembic-check.txt` 25 行
 - 迁移：`alembic upgrade head` 在 SQLite 与 PostgreSQL 16.2 上各建出 6 张业务表 + `alembic_version`，退出码均 0
-- 源码规模：`app/` 1434 行 + `tests/` 1164 行 = 2598 行 Python
+- 源码规模：`app/` 1422 行 + `tests/` 1161 行 = 2583 行 Python
 
 ## 四、对接点（与其他工单 / 数据表的衔接）
 
@@ -176,7 +176,7 @@ seed_demo.py                    演示数据灌入脚本（虚构数据）
 
 | 买方验收标准 | 实现位置 | 验证 |
 | --- | --- | --- |
-| 修改一条规则行第二档 rate_bp 后，changed 中精确列出该字段的前后值 | `rule_matcher.compare_line` 以列名 `rate_bp` 生成 before/after，并用 `tier_index`/`path` 指明是第 2 档；该列名同时作为 changed 条目的顶层键暴露，调用方可直接取 `entry["rate_bp"]`；`align_versions` 只把「仅顺序变化」的行送进 `priority_changed`，值变化与顺序变化同时发生时 priority 作为普通列出现在 changed 里，两个桶严格互斥 | `tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after`、`::test_priority_change_is_reported_even_when_a_field_also_changes` |
+| 修改一条规则行第二档 rate_bp 后，changed 中精确列出该字段的前后值 | `rule_matcher.compare_line` 以列名 `rate_bp` 生成 before/after，并用 `tier_index`/`path` 指明是第 2 档；该列名同时作为 changed 条目的顶层键暴露，调用方可直接取 `entry["rate_bp"]`；`align_versions` 把顺序变化单独放进 `priority_changed`（仅含 before/after_priority）、值变化放进 `changed`（仅含值字段），同时发生则两个桶各记一条、互不混入 | `tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after`、`::test_priority_change_is_reported_even_when_a_field_also_changes` |
 | impact_preview 执行前后 comm_calc_record 行数不变 | `impact_preview.compute_impact_preview` 仅内存计算，不写库；回款窗口经 `iter_payment_records` 分批流式读取并在硬上限处截断，不整表读入内存 | `tests/test_impact_preview.py::test_impact_preview_does_not_write_records`、`::test_payment_window_is_streamed_and_capped`、`tests/test_sample_set.py::test_sample_set_never_writes_calc_records` |
 | 不同规则表的版本对比返回 422 | `diff_service.build_diff` 校验 `rule_table_id` 一致，否则抛 422 | `tests/test_diff_validation.py::test_different_rule_tables_return_422` |
 

@@ -1,9 +1,9 @@
 {
-  "admin_token": "eyJleHAiOjE3OTU5NTE2NTUuNjE1MTk3NCwib3JnX2lkIjoib3JnLWRlbW8iLCJzaXRlX2lkIjoic2l0ZS1kZW1vIiwic3ViIjoiZGVtby1hZG1pbiJ9.mGEbMKmsgq0933K-WTvXH5bl8sKrOspvthv8-kqR_As",
-  "other_org_token": "eyJleHAiOjE3OTU5NTE2NTUuNjE2MTk3OCwib3JnX2lkIjoib3JnLW90aGVyIiwic2l0ZV9pZCI6InNpdGUtb3RoZXIiLCJzdWIiOiJvdGhlci1hZG1pbiJ9.2jZKwrijgdH_XEgAufX3_rmKGSyCy5lsRhIkka3LK6c",
-  "base_version_id": "08ff2b4c-74c0-4c39-87c8-607a2aa406ad",
-  "target_version_id": "91ae0c53-227b-40de-b68f-d1db4b4cac21",
-  "rule_table_id": "bcad7850-a591-446b-8b13-53b5f78bda2f",
-  "other_table_version_id": "cb066987-e94c-4dfc-aae8-145b8bbe52f6",
-  "other_rule_table_id": "bee29873-d4a3-47f4-92f3-0e45687a9be7"
+  "admin_token": "eyJleHAiOjE3OTU5NTIxNTAuOTc0MjUyNSwib3JnX2lkIjoib3JnLWRlbW8iLCJzaXRlX2lkIjoic2l0ZS1kZW1vIiwic3ViIjoiZGVtby1hZG1pbiJ9.qcdadQks0uwURdrmLWAmfGnZtREz1ik1Hmr_DDRte4M",
+  "other_org_token": "eyJleHAiOjE3OTU5NTIxNTAuOTc0MjUyNSwib3JnX2lkIjoib3JnLW90aGVyIiwic2l0ZV9pZCI6InNpdGUtb3RoZXIiLCJzdWIiOiJvdGhlci1hZG1pbiJ9.sIbtnHKE2gW5wcC4AhYincgqkPWcMRxCeoJcWnsS6Is",
+  "base_version_id": "65c1f683-e185-41b1-9451-5f5edb9be745",
+  "target_version_id": "7c0ca989-7c12-4601-aab7-e6fb863c8412",
+  "rule_table_id": "762ef29d-299d-4e78-8be5-40735445351a",
+  "other_table_version_id": "e136e94e-7ded-4301-a225-8fa3342b98f7",
+  "other_rule_table_id": "6b8359bd-f6c9-4324-83e7-31f20edeaeb5"
 }
