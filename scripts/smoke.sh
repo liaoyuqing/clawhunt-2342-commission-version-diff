@@ -35,10 +35,8 @@ body = {
     "base": base,
     "target": target,
     "sample_set": [
-        {"contract_id": "C-S1", "staff_id": "S-S1", "amount_fen": 100000,
-         "channel": "direct", "member_level": "gold"},
-        {"contract_id": "C-S2", "staff_id": "S-S2", "amount_fen": 300000,
-         "channel": "direct", "member_level": "gold"},
+        {"amount_fen": 100000, "channel": "direct", "member_level": "gold"},
+        {"amount_fen": 300000, "channel": "direct", "member_level": "gold"},
     ],
 }
 print(json.dumps(body, ensure_ascii=False))

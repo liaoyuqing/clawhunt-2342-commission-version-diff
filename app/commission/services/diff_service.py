@@ -75,6 +75,8 @@ def build_diff(
         payment_records = iter_payment_records(
             db,
             cutoff,
+            org_id=base.org_id,
+            site_id=base.site_id or None,
             batch_size=settings.impact_batch_size,
             max_records=settings.impact_max_records,
         )

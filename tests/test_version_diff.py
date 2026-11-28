@@ -106,19 +106,22 @@ def test_priority_change_is_reported_even_when_a_field_also_changes(client, db_s
 
     assert sorted(row["item_code"] for row in body["changed"]) == ["ITEM-B", "ITEM-C"]
     item_c = next(row for row in body["changed"] if row["item_code"] == "ITEM-C")
-    assert [c["field"] for c in item_c["changes"]] == ["rate_bp"]
-    assert item_c["changes"][0]["before"] == 600
-    assert item_c["changes"][0]["after"] == 700
+    # A reorder on a line that also changed a value is a normal field change of
+    # the priority column, so the caller never has to read two buckets.
+    assert [c["field"] for c in item_c["changes"]] == ["priority", "rate_bp"]
+    assert item_c["changes"][0]["before"] == 3
+    assert item_c["changes"][0]["after"] == 1
+    assert item_c["changes"][1]["before"] == 600
+    assert item_c["changes"][1]["after"] == 700
 
     reordered = {row["item_code"]: row for row in body["priority_changed"]}
-    assert sorted(reordered) == ["ITEM-A", "ITEM-C"]
+    # Only ITEM-A is order-only, so only ITEM-A is in this bucket. The buckets
+    # are strictly disjoint: ITEM-C lives in changed and nowhere else.
+    assert sorted(reordered) == ["ITEM-A"]
     assert reordered["ITEM-A"]["before_priority"] == 1
     assert reordered["ITEM-A"]["after_priority"] == 2
-    assert reordered["ITEM-C"]["before_priority"] == 3
-    assert reordered["ITEM-C"]["after_priority"] == 1
-    # The flag tells a caller that this reordered line also carries a value
-    # change, so the two buckets stay non-duplicating but unambiguous.
-    assert reordered["ITEM-A"]["also_value_changed"] is False
-    assert reordered["ITEM-C"]["also_value_changed"] is True
+    assert "also_value_changed" not in reordered["ITEM-A"]
     # ITEM-A only moved: it must not be reported as a value change.
     assert "ITEM-A" not in {row["item_code"] for row in body["changed"]}
+    # ITEM-B kept its order, so it must not appear in priority_changed.
+    assert "ITEM-B" not in reordered

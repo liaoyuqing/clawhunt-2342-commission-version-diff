@@ -214,30 +214,25 @@ components:
         after_priority:
           type: integer
           title: After Priority
-        also_value_changed:
-          type: boolean
-          title: Also Value Changed
-          default: false
       type: object
       required:
       - item_code
       - before_priority
       - after_priority
       title: PriorityChangedLine
-      description: 'A line whose position in the evaluation order changed.
+      description: 'A line whose *only* difference is its position in the evaluation
+        order.
 
 
-        The two buckets are independent dimensions keyed by item_code:
+        The buckets are strictly disjoint: a line appears in exactly one of
 
-        ``changed`` answers "did any business value change"; ``priority_changed``
+        ``changed`` and ``priority_changed``. A line that moved and also changed a
 
-        answers "did the order change". ``also_value_changed`` says whether this
+        value is reported in ``changed`` with a normal ``priority`` field change
 
-        reordered line also has a value change, so a caller reading only this
+        (section "line", path "priority"), so no caller has to correlate two
 
-        bucket knows it must look the line up in changed as well. No line is
-
-        duplicated inside either bucket.'
+        buckets to learn that a line was reordered.'
     RuleLinePayload:
       properties:
         item_code:
@@ -295,12 +290,6 @@ components:
       title: RuleLinePayload
     SamplePaymentIn:
       properties:
-        contract_id:
-          type: string
-          title: Contract Id
-        staff_id:
-          type: string
-          title: Staff Id
         amount_fen:
           type: integer
           title: Amount Fen
@@ -320,18 +309,20 @@ components:
       additionalProperties: false
       type: object
       required:
-      - contract_id
-      - staff_id
       - amount_fen
       title: SamplePaymentIn
       description: 'One fabricated payment record supplied with the request.
 
 
-        Only these six transaction fields exist. ``extra="forbid"`` makes any other
+        Only these four transaction fields exist, and none of them is an
 
-        key a 422, so a name, phone number, e-mail address or any other personal
+        identifier. ``extra="forbid"`` makes any other key a 422, so a name, phone
 
-        field cannot enter the preview through the request body at all.'
+        number, e-mail address, identity number, contract id or staff id cannot
+
+        enter the preview through the request body at all — a caller cannot use
+
+        this endpoint to probe whether an identifier exists.'
     TierPayload:
       properties:
         tier_index:

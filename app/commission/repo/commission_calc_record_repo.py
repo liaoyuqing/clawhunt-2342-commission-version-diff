@@ -19,6 +19,8 @@ def count_comm_calc_records(db: Session) -> int:
 def iter_payment_records(
     db: Session,
     cutoff: datetime,
+    org_id: str,
+    site_id: str | None = None,
     batch_size: int = 1000,
     max_records: int = 50000,
 ) -> Iterator[CommissionPaymentRecord]:
@@ -30,12 +32,18 @@ def iter_payment_records(
     max_records is a hard ceiling: a tenant whose window grows far past it gets a
     bounded answer flagged as truncated instead of an out-of-memory failure.
     """
+    # The window is always scoped to one tenant: the preview can never read
+    # another org's payment records, even if the rule tables happen to share ids.
+    conditions = [
+        CommissionPaymentRecord.deleted_at.is_(None),
+        CommissionPaymentRecord.paid_at >= cutoff,
+        CommissionPaymentRecord.org_id == org_id,
+    ]
+    if site_id is not None:
+        conditions.append(CommissionPaymentRecord.site_id == site_id)
     stmt = (
         select(CommissionPaymentRecord)
-        .where(
-            CommissionPaymentRecord.deleted_at.is_(None),
-            CommissionPaymentRecord.paid_at >= cutoff,
-        )
+        .where(*conditions)
         .order_by(CommissionPaymentRecord.paid_at, CommissionPaymentRecord.id)
     )
     result = db.execute(stmt.execution_options(yield_per=batch_size))

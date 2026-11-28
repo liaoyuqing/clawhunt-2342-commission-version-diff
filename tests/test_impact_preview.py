@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from app.commission.repo.commission_calc_record_repo import count_comm_calc_records
-from tests.helpers import make_calc_record, make_line, make_payment, make_rule_table, make_version
+from tests.helpers import ORG, make_calc_record, make_line, make_payment, make_rule_table, make_version
 
 DIFF_URL = "/api/admin/commission/versions/diff"
 
@@ -80,9 +80,19 @@ def test_payment_window_is_streamed_and_capped(client, db_session):
     make_payment(db_session, "C-OLD", "S-OLD", 100000, days_ago=400)
 
     cutoff = datetime.utcnow() - timedelta(days=90)
-    streamed = list(iter_payment_records(db_session, cutoff, batch_size=2, max_records=3))
+    streamed = list(iter_payment_records(
+        db_session, cutoff, org_id=ORG, batch_size=2, max_records=3,
+    ))
     assert len(streamed) == 3, "the iterator must stop at max_records"
     assert all(row.contract_id != "C-OLD" for row in streamed)
 
-    everything = list(iter_payment_records(db_session, cutoff, batch_size=2, max_records=100))
+    everything = list(iter_payment_records(
+        db_session, cutoff, org_id=ORG, batch_size=2, max_records=100,
+    ))
     assert len(everything) == 5, "rows outside the window stay out of the batch"
+
+    # The window is tenant-scoped: another org's records never enter the preview.
+    other = list(iter_payment_records(
+        db_session, cutoff, org_id="org-other", batch_size=2, max_records=100,
+    ))
+    assert other == []

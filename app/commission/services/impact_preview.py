@@ -15,31 +15,39 @@ from app.commission.services.commission_calculator import compute_commission_fen
 
 # Only these keys are accepted in a request-supplied sample set. Anything else is
 # rejected, so a caller cannot smuggle a name, phone number, e-mail address,
-# identity number or any other personal field into the preview.
+# identity number or any other personal field into the preview. Identifiers are
+# rejected too: the preview must not become an oracle that tells a caller whether
+# some contract or staff id exists.
 ALLOWED_SAMPLE_FIELDS = frozenset({
-    "contract_id",
-    "staff_id",
     "amount_fen",
     "paid_at",
     "channel",
     "member_level",
 })
 
+# A sample set is a hand-written preview input, not a data import: a few hundred
+# rows are plenty and anything larger is refused instead of being computed.
+MAX_SAMPLE_ROWS = 500
+
 
 @dataclass
 class SampleRecord:
     """A fabricated payment record supplied by the caller.
 
-    It mirrors the fields impact_preview needs from commission_payment_record so
-    the caller can preview a rule change before any real collection exists.
+    It mirrors only the value fields impact_preview needs from
+    commission_payment_record, so the caller can preview a rule change before any
+    real collection exists. The contract/staff ids are *made up locally* from the
+    row position (sample-1, sample-2 ...): they are never read from the request
+    and never used to look anything up, so the endpoint cannot be used to probe
+    whether an identifier exists.
     """
 
-    contract_id: str
-    staff_id: str
     amount_fen: int
     paid_at: datetime
     channel: str = ""
     member_level: str = ""
+    contract_id: str = ""
+    staff_id: str = ""
 
 
 def line_matches(line: Any, record: Any) -> bool:
@@ -116,6 +124,10 @@ def parse_sample_set(raw: list[dict] | None, now: datetime | None = None) -> lis
     """
     if not raw:
         return []
+    if len(raw) > MAX_SAMPLE_ROWS:
+        raise ValueError(
+            f"sample_set 最多 {MAX_SAMPLE_ROWS} 行，收到 {len(raw)} 行"
+        )
     now = now or datetime.utcnow()
     records: list[SampleRecord] = []
     for index, row in enumerate(raw):
@@ -125,11 +137,10 @@ def parse_sample_set(raw: list[dict] | None, now: datetime | None = None) -> lis
         if extra:
             raise ValueError(
                 f"sample_set[{index}] 含不允许的字段 {extra}；"
-                "样例集只接受虚构的交易字段，不接受任何个人信息字段"
+                "样例集只接受虚构的交易字段，不接受任何个人信息字段，"
+                "也不接受 contract_id / staff_id 这类标识字段"
             )
         try:
-            contract_id = str(row["contract_id"])
-            staff_id = str(row["staff_id"])
             amount_fen = int(row["amount_fen"])
         except KeyError as exc:
             raise ValueError(f"sample_set[{index}] 缺少字段 {exc.args[0]}") from exc
@@ -145,9 +156,11 @@ def parse_sample_set(raw: list[dict] | None, now: datetime | None = None) -> lis
                 paid_at = datetime.fromisoformat(str(paid_at_raw).replace("Z", "+00:00")).replace(tzinfo=None)
             except ValueError as exc:
                 raise ValueError(f"sample_set[{index}].paid_at 不是合法时间") from exc
+        # Identifiers are synthesised from the row position, never taken from the
+        # request: the preview needs them only to count affected parties.
         records.append(SampleRecord(
-            contract_id=contract_id,
-            staff_id=staff_id,
+            contract_id=f"sample-contract-{index + 1}",
+            staff_id=f"sample-staff-{index + 1}",
             amount_fen=amount_fen,
             paid_at=paid_at,
             channel=str(row.get("channel") or ""),

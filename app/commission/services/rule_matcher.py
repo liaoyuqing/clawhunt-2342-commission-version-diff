@@ -148,25 +148,37 @@ def align_versions(base_lines: dict, target_lines: dict) -> dict:
         base_line, base_tiers = base_lines[code]
         target_line, target_tiers = target_lines[code]
         changes = compare_line(base_line, base_tiers, target_line, target_tiers)
+        reordered = base_line.priority != target_line.priority
         if changes:
+            if reordered:
+                # priority is a rule-line column like any other, so a reorder on
+                # a line that also changed a value is reported as a normal field
+                # change of that column, in the same bucket. A line whose only
+                # difference is the order goes to priority_changed instead.
+                changes.insert(0, {
+                    "field": "priority",
+                    "section": "line",
+                    "path": "priority",
+                    "tier_index": None,
+                    "before": base_line.priority,
+                    "after": target_line.priority,
+                    "before_display": str(base_line.priority),
+                    "after_display": str(target_line.priority),
+                })
             changed.append({
                 "item_code": code,
                 "item_name": target_line.item_name,
                 "changes": changes,
             })
-        # Priority is its own bucket and is decided on its own: a line whose only
-        # difference is its order still shows up here, and a line that changed a
-        # business field *and* its order shows up in both buckets, so the reorder
-        # is never hidden behind the field change.
-        if base_line.priority != target_line.priority:
+        elif reordered:
+            # Order-only difference: nothing else changed, so this line is
+            # reported in priority_changed and *not* in changed. The buckets are
+            # strictly disjoint — one line appears in exactly one of them, and a
+            # reorder is never expressed as a flag on another bucket.
             priority_changed.append({
                 "item_code": code,
                 "before_priority": base_line.priority,
                 "after_priority": target_line.priority,
-                # Says whether this reordered line also has a value change, so
-                # a caller reading only this bucket knows to look it up in
-                # changed too. The two buckets never duplicate a line.
-                "also_value_changed": bool(changes),
             })
 
     return {

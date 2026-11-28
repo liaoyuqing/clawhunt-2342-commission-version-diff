@@ -72,20 +72,18 @@ class ChangedLine(BaseModel):
 
 
 class PriorityChangedLine(BaseModel):
-    """A line whose position in the evaluation order changed.
+    """A line whose *only* difference is its position in the evaluation order.
 
-    The two buckets are independent dimensions keyed by item_code:
-    ``changed`` answers "did any business value change"; ``priority_changed``
-    answers "did the order change". ``also_value_changed`` says whether this
-    reordered line also has a value change, so a caller reading only this
-    bucket knows it must look the line up in changed as well. No line is
-    duplicated inside either bucket.
+    The buckets are strictly disjoint: a line appears in exactly one of
+    ``changed`` and ``priority_changed``. A line that moved and also changed a
+    value is reported in ``changed`` with a normal ``priority`` field change
+    (section "line", path "priority"), so no caller has to correlate two
+    buckets to learn that a line was reordered.
     """
 
     item_code: str
     before_priority: int
     after_priority: int
-    also_value_changed: bool = False
 
 
 class ImpactPreview(BaseModel):
@@ -113,15 +111,15 @@ class VersionRef(BaseModel):
 class SamplePaymentIn(BaseModel):
     """One fabricated payment record supplied with the request.
 
-    Only these six transaction fields exist. ``extra="forbid"`` makes any other
-    key a 422, so a name, phone number, e-mail address or any other personal
-    field cannot enter the preview through the request body at all.
+    Only these four transaction fields exist, and none of them is an
+    identifier. ``extra="forbid"`` makes any other key a 422, so a name, phone
+    number, e-mail address, identity number, contract id or staff id cannot
+    enter the preview through the request body at all — a caller cannot use
+    this endpoint to probe whether an identifier exists.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    contract_id: str
-    staff_id: str
     amount_fen: int
     paid_at: Optional[str] = None
     channel: str = ""

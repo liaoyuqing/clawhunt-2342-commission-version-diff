@@ -2,7 +2,7 @@
 
 会员空间平台 · 提成规则表模块。实现 `GET /api/admin/commission/versions/diff?base={vid1}&target={vid2}`（另有 `POST` 同路径，接受 `sample_set` 虚构样例集），返回两个规则版本之间的四类差异（added / removed / changed / priority_changed）与影响预估（impact_preview）。
 
-- 差异按 `item_code` 对齐：base 有 target 无为 removed，target 有 base 无为 added，两边都有且业务字段不同为 changed。`priority` 顺序变化是独立维度，单独进 priority_changed，每项带 `also_value_changed` 说明该行是否同时有值改动；两个桶内部都不重复条目，跨桶关联靠这个布尔位给出，所以 changed 只回答「值有没有变」、priority_changed 只回答「顺序有没有变」。
+- 差异按 `item_code` 对齐：base 有 target 无为 removed，target 有 base 无为 added，两边都有且字段不同为 changed。`priority` 是规则行的普通列：一行既有值变化又有顺序变化时，在 changed 里给出 `field=priority` 的前后值；只有顺序变化的行进 priority_changed。两个桶严格互斥（一行只出现在其中一个），调用方不需要跨桶关联，也没有额外的布尔位。
 - changed 逐字段列出前后值，`field` 一律是规则表列名，与数据库列名逐字对应：`from_cents`、`rate_bp`、`discount_factor`、`cap_fen`、`alloc_ratio`、`conditions.<key>`。阶梯列另外给出 `section=tier`、`tier_index=<档位>` 与 `path=tiers[<档位>].rate_bp`，所以「第 2 档的 rate_bp」既有列名也有档位，调用方不需要解析数组下标。
 - impact_preview 用最近 90 天的回款记录（或请求中指定的虚构样例集）分别按两个版本试算，返回总额变化、受影响业务员数、受影响合同数。
 - **试算只在内存中进行，不写入 comm_calc_record，也不新增任何计算记录。**
@@ -64,9 +64,11 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8137
 
 ### 1.5 样例集（sample_set）的数据规则
 
-`POST /api/admin/commission/versions/diff` 允许在没有真实回款数据时直接传入一批**虚构**交易记录用于试算。为防止该入口被用来夹带个人信息，样例集的字段是白名单，只有这 6 个交易字段可用：
+`POST /api/admin/commission/versions/diff` 允许在没有真实回款数据时直接传入一批**虚构**交易记录用于试算。为防止该入口被用来夹带个人信息、或被当成探测标识符是否存在的探针，样例集的字段是白名单，只有这 4 个值字段可用，且不含任何标识符：
 
-`contract_id`、`staff_id`、`amount_fen`、`paid_at`、`channel`、`member_level`
+`amount_fen`、`paid_at`、`channel`、`member_level`
+
+`contract_id` / `staff_id` 这类标识字段同样被拒绝（422）。预览里用来计数受影响业务员/合同的 id 是本地按行号合成的（`sample-staff-1`…），从不来自请求、也从不拿去查库，因此这个入口无法回答「某个 id 存不存在」。样例集上限 `MAX_SAMPLE_ROWS = 500` 行，超过直接 422。
 
 - 请求体中任何其他键（例如 `customer_name`、`phone`、`email`、`id_card`）都会在 Pydantic 层被 `extra="forbid"` 拒绝，返回 HTTP 422，不会进入试算。
 - 服务层 `parse_sample_set` 用同一份白名单 `ALLOWED_SAMPLE_FIELDS` 再校验一次，逐条报出被拒绝的字段名，避免绕过 schema 直接调用服务。
@@ -94,13 +96,13 @@ bash scripts/smoke.sh          # 起真实 uvicorn + curl 端到端冒烟，写 
 1. 用 `tests/helpers.py` 构造同一规则表的两个版本：base 的 `ITEM-A` 第二档 `rate_bp` 为 500，target 的 `ITEM-A` 第二档 `rate_bp` 为 700，其余字段一致。
 2. 执行：`python -m pytest tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after -v`
 3. 应看到：用例 PASSED；断言 changed 中恰有一条 `item_code=ITEM-A`，其 `changes` 唯一一项的 `field` 为规则表列名 `rate_bp`（不是数组下标写法），并同时给出 `section=tier`、`tier_index=2`、`path=tiers[2].rate_bp` 指明是哪一档；`before=500`、`after=700`、`before_display=5.00%`、`after_display=7.00%`。
-4. 证据：`reports/ac1-diff.txt`（7 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言，以及「只改顺序只进 priority_changed、值与顺序同时改动时两桶各有条目且 `also_value_changed` 为 true」的用例）。
+4. 证据：`reports/ac1-diff.txt`（7 passed，同文件另含 added / removed / priority_changed 与金额分值+展示值断言，以及「只改顺序只进 priority_changed、值与顺序同时改动时 priority 作为普通列出现在 changed 里、两个桶严格互斥」的用例）。
 
 ### AC2 impact_preview 执行前后 comm_calc_record 行数不变
 
 1. 在同一数据库中预先写入一条 `comm_calc_record`，并准备 90 天内的回款记录。
 2. 执行：`python -m pytest tests/test_impact_preview.py tests/test_sample_set.py -v`
-3. 应看到：10 passed；`test_impact_preview_does_not_write_records` 断言接口调用前后 `count_comm_calc_records` 均为 1；`test_sample_set_never_writes_calc_records` 对 POST 样例集路径再做一次同样断言；`test_payment_window_is_streamed_and_capped` 断言窗口按批读取并在硬上限处停止、窗口外记录不进批次；同组另断言受影响业务员数/合同数与手工计算一致、只取最近 90 天记录，以及 `sample_set` 只接受 6 个虚构交易字段（`contract_id`/`staff_id`/`amount_fen`/`paid_at`/`channel`/`member_level`），携带 `customer_name`、`phone`、`email`、`id_card` 等个人信息字段一律 422。
+3. 应看到：13 passed；`test_impact_preview_does_not_write_records` 断言接口调用前后 `count_comm_calc_records` 均为 1；`test_sample_set_never_writes_calc_records` 对 POST 样例集路径再做一次同样断言；`test_payment_window_is_streamed_and_capped` 断言窗口按批读取、在硬上限处停止、窗口外记录不进批次，且只读取本 org 的记录；同组另断言受影响业务员数/合同数与手工计算一致、只取最近 90 天记录，以及 `sample_set` 只接受 4 个值字段（`amount_fen`/`paid_at`/`channel`/`member_level`），携带 `contract_id`/`staff_id` 标识字段或 `customer_name`/`phone`/`email`/`id_card` 等个人信息字段一律 422，超过 500 行也 422。
 4. 真机复核：`bash scripts/smoke.sh` 打印 `row_count_before: 1` 与 `row_count_after: 1`。
 5. 证据：`reports/ac2-impact.txt`、`reports/live-smoke.txt`。
 
@@ -125,12 +127,12 @@ bash scripts/smoke.sh
 
 - Python 3.11.9；pytest 9.2.0；FastAPI 0.136.1；SQLAlchemy 2.0.49；Pydantic 2.14.4；Alembic 1.18.4
 - 测试文件数：5（`tests/test_version_diff.py`、`tests/test_impact_preview.py`、`tests/test_sample_set.py`、`tests/test_diff_validation.py`、`tests/test_amount_format.py`）
-- 测试用例数：20（4 + 4 + 6 + 3 + 3）
-- 全量测试结果：SQLite `20 passed, 1 warning`、PostgreSQL 16.2 `20 passed`（同一套用例，由 pg_check 现场跑），两者退出码均 0（`reports/pytest-commission-diff.txt`、`reports/postgres-check.txt`）
-- 按验收标准分组：AC1 组 `7 passed`；AC2 组 `10 passed`；AC3 组 `3 passed`
-- 证据文件行数：`reports/ac1-diff.txt` 34 行、`reports/ac2-impact.txt` 37 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 47 行、`reports/postgres-check.txt` 45 行、`reports/live-smoke.txt` 28 行、`reports/alembic-check.txt` 25 行
+- 测试用例数：23（4 + 4 + 9 + 3 + 3）
+- 全量测试结果：SQLite `23 passed, 1 warning`、PostgreSQL 16.2 `23 passed`（同一套用例，由 pg_check 现场跑），两者退出码均 0（`reports/pytest-commission-diff.txt`、`reports/postgres-check.txt`）
+- 按验收标准分组：AC1 组 `7 passed`；AC2 组 `13 passed`；AC3 组 `3 passed`
+- 证据文件行数：`reports/ac1-diff.txt` 34 行、`reports/ac2-impact.txt` 40 行、`reports/ac3-validation.txt` 30 行、`reports/pytest-commission-diff.txt` 50 行、`reports/postgres-check.txt` 45 行、`reports/live-smoke.txt` 28 行、`reports/alembic-check.txt` 25 行
 - 迁移：`alembic upgrade head` 在 SQLite 与 PostgreSQL 16.2 上各建出 6 张业务表 + `alembic_version`，退出码均 0
-- 源码规模：`app/` 973 行 + `tests/` 585 行 = 1558 行 Python
+- 源码规模：`app/` 1021 行 + `tests/` 625 行 = 1646 行 Python
 
 ## 四、对接点（与其他工单 / 数据表的衔接）
 
@@ -171,7 +173,7 @@ seed_demo.py                    演示数据灌入脚本（虚构数据）
 
 | 买方验收标准 | 实现位置 | 验证 |
 | --- | --- | --- |
-| 修改一条规则行第二档 rate_bp 后，changed 中精确列出该字段的前后值 | `rule_matcher.compare_line` 以列名 `rate_bp` 生成 before/after，并用 `tier_index`/`path` 指明是第 2 档；`align_versions` 把 priority 变化单独送进 `priority_changed`，只改顺序的行不会被误判为值变化，值变化与顺序变化同时发生时两个桶都出现 | `tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after`、`::test_priority_change_is_reported_even_when_a_field_also_changes` |
+| 修改一条规则行第二档 rate_bp 后，changed 中精确列出该字段的前后值 | `rule_matcher.compare_line` 以列名 `rate_bp` 生成 before/after，并用 `tier_index`/`path` 指明是第 2 档；`align_versions` 只把「仅顺序变化」的行送进 `priority_changed`，值变化与顺序变化同时发生时 priority 作为普通列出现在 changed 里，两个桶严格互斥 | `tests/test_version_diff.py::test_changed_lists_rate_bp_before_and_after`、`::test_priority_change_is_reported_even_when_a_field_also_changes` |
 | impact_preview 执行前后 comm_calc_record 行数不变 | `impact_preview.compute_impact_preview` 仅内存计算，不写库；回款窗口经 `iter_payment_records` 分批流式读取并在硬上限处截断，不整表读入内存 | `tests/test_impact_preview.py::test_impact_preview_does_not_write_records`、`::test_payment_window_is_streamed_and_capped`、`tests/test_sample_set.py::test_sample_set_never_writes_calc_records` |
 | 不同规则表的版本对比返回 422 | `diff_service.build_diff` 校验 `rule_table_id` 一致，否则抛 422 | `tests/test_diff_validation.py::test_different_rule_tables_return_422` |
 
@@ -186,7 +188,8 @@ python -m pytest -v
 ## 八、数据与保密
 
 - 全部测试与演示数据均为虚构样例，不包含任何真实个人信息或企业信息。
-- 样例集入口按字段白名单强制：`sample_set` 只接受 `contract_id`、`staff_id`、`amount_fen`、`paid_at`、`channel`、`member_level` 六个交易字段，其余键（姓名、电话、邮箱、证件号等）在 schema 层 `extra="forbid"` 直接 422，服务层 `ALLOWED_SAMPLE_FIELDS` 再校验一次，因此接口无法被用来承载或回传个人信息。
+- 样例集入口按字段白名单强制：`sample_set` 只接受 `amount_fen`、`paid_at`、`channel`、`member_level` 四个值字段，标识字段（`contract_id`/`staff_id`）与个人信息字段（姓名、电话、邮箱、证件号等）在 schema 层 `extra="forbid"` 直接 422，服务层 `ALLOWED_SAMPLE_FIELDS` 再校验一次，因此接口既不能承载个人信息，也不能被当成探测 id 是否存在的探针。
+- 影响预估按租户隔离：`iter_payment_records` 强制按版本所属 `org_id`（有 `site_id` 时连同）过滤，SQL 层就带条件，不会把别的 org 的回款记录读进本次试算。
 - 仓库与交付物中不出现客户名称。
 - 配置与密钥只从环境变量读取，示例连接串中的口令以占位符表示。
 - 交付前的密钥扫描：`python scripts/secret_scan.py`，对 `git ls-files` 与 HEAD 全历史各扫 6 类口令模式，`tree_hits: 0`、`history_hits: 0`，退出码 0。
