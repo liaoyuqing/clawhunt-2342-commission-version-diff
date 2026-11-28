@@ -79,8 +79,8 @@ url = url.replace("PORT", str(__import__("os").environ.get("PORT", "8138")))
 data = json.load(urllib.request.urlopen(url))
 entry = next(e for e in data['changed'] if e['item_code'] == 'ITEM-A')
 print("top_level_key rate_bp present:", "rate_bp" in entry)
-print("rate_bp before/after:", entry['rate_bp']['before'], "->", entry['rate_bp']['after'])
-print("tier_index:", entry['rate_bp']['tier_index'], "path:", entry['rate_bp']['path'])
+print("rate_bp before/after:", entry['rate_bp'][0]['before'], "->", entry['rate_bp'][0]['after'])
+print("tier_index:", entry['rate_bp'][0]['tier_index'], "path:", entry['rate_bp'][0]['path'])
 print("detailed changes entry:", json.dumps(entry['changes'][0], ensure_ascii=False))
 PY
   echo

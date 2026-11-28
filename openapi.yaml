@@ -107,20 +107,16 @@ components:
       - item_name
       - changes
       title: ChangedLine
-      description: 'A line that exists in both versions with at least one column change.
-
-
-        ``changes`` is the ordered, fully detailed list. In addition every changed
-
-        column is re-exposed as a **top-level key of this entry, named after the
-
-        rule-table column** (``rate_bp``, ``from_cents``, ``priority`` ...), so a
-
-        caller can read the before/after values without walking a nested list. When
-
-        the same column changed in more than one tier the key is the column path
-
-        (``tiers[2].rate_bp``) because the bare column name would collide.'
+      description: "A line that exists in both versions with at least one column change.\n\
+        \n``changes`` is the ordered, fully detailed list and is always authoritative.\n\
+        Two extra views are exposed so no caller has to walk it:\n\n- ``changes_by_path``\
+        \ — COMPLETE and collision-free: every change keyed by\n  its unique path\
+        \ (``rate_bp``, ``tiers[2].rate_bp``, ...). A column changed\n  in several\
+        \ tiers is fully represented here and nothing is overwritten.\n- ``<column>``\
+        \ — a convenience view named after the rule-table column\n  (``rate_bp``,\
+        \ ``priority`` ...) that is ALWAYS a list of every change of\n  that column\
+        \ in path order. A column changed in several tiers lists all\n  of them (tier\
+        \ 1 and tier 2), so the shortcut never hides a change."
     FieldChange:
       properties:
         field:
@@ -163,12 +159,15 @@ components:
 
         ``from_cents``, ``rate_bp``, ``discount_factor``, ``cap_fen``,
 
-        ``alloc_ratio``, or ``conditions.<key>``. ``section`` says which part of the
+        ``alloc_ratio``, ``conditions.<key>``, or ``tier`` for a whole tier that
 
-        rule row it belongs to, ``path`` locates it precisely, and ``tier_index``
-        is
+        appeared or disappeared. ``section`` says which part of the rule row it
 
-        set only for tiered columns so the exact tier is never ambiguous.'
+        belongs to, ``path`` locates it precisely, ``tier_index`` is set only for
+
+        tiered columns, and ``change_type`` is set only for a structural tier
+
+        add/remove so a caller can tell it apart from a column value change.'
     HTTPValidationError:
       properties:
         detail:

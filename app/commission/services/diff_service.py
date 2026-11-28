@@ -49,7 +49,7 @@ def build_diff(
     if target is None:
         raise DiffError(f"target 版本不存在: {target_id}")
 
-    if base_id != target_id and base.rule_table_id != target.rule_table_id:
+    if base.rule_table_id != target.rule_table_id:
         raise DiffError(
             "base 与 target 必须属于同一规则表："
             f"base 属规则表 {base.rule_table_id}，target 属规则表 {target.rule_table_id}",

@@ -197,17 +197,13 @@ def align_versions(base_lines: dict, target_lines: dict) -> dict:
                 "item_name": target_line.item_name,
                 "changes": changes,
             }
-            # Two views of the same changes are exposed so no caller has to
-            # walk the list:
-            #   changes_by_path — COMPLETE and collision-free: every change is
-            #     keyed by its unique path (``rate_bp``, ``tiers[2].rate_bp``),
-            #     so a column changed in several tiers never overwrites another.
-            #   <column name> — a shortcut for the common case of a single
-            #     change for that column. If the same column changed in more
-            #     than one tier, the shortcut is NOT used for the later ones;
-            #     they remain reachable through changes_by_path and through
-            #     ``changes``. A ``<column>_all`` list holds every change of
-            #     that column in path order, so nothing is ever lost.
+            # Two complete, non-lossy views of the same changes are exposed so
+            # no caller has to walk the list and nothing is ever dropped:
+            #   changes_by_path — every change keyed by its unique path
+            #     (``rate_bp``, ``tiers[2].rate_bp``).
+            #   <column name> — ALWAYS a list of every change of that column,
+            #     in path order, so a column changed in several tiers lists all
+            #     of them (tier 1 and tier 2) rather than only the first.
             def _view(change: dict) -> dict:
                 return {
                     "section": change["section"],
@@ -225,11 +221,9 @@ def align_versions(base_lines: dict, target_lines: dict) -> dict:
                 by_field.setdefault(change["field"], []).append(change)
             for field_name, group in by_field.items():
                 if field_name in ("item_code", "item_name", "changes",
-                                  "changes_by_path") or field_name.endswith("_all"):
+                                  "changes_by_path"):
                     continue  # never shadow the envelope keys
-                entry[field_name] = _view(group[0])
-                if len(group) > 1:
-                    entry[field_name + "_all"] = [_view(c) for c in group]
+                entry[field_name] = [_view(c) for c in group]
             changed.append(entry)
         elif reordered:
             # Order-only difference: nothing else changed, so this line is

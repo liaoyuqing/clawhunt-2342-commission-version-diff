@@ -34,14 +34,17 @@ def test_changed_lists_rate_bp_before_and_after(client, db_session):
     assert change["before_display"] == "5.00%"
     assert change["after_display"] == "7.00%"
     # The same change is also exposed as a top-level key of the entry, named
-    # after the column, so before/after can be read without walking the list.
-    assert entry["rate_bp"]["section"] == "tier"
-    assert entry["rate_bp"]["tier_index"] == 2
-    assert entry["rate_bp"]["path"] == "tiers[2].rate_bp"
-    assert entry["rate_bp"]["before"] == 500
-    assert entry["rate_bp"]["after"] == 700
-    assert entry["rate_bp"]["before_display"] == "5.00%"
-    assert entry["rate_bp"]["after_display"] == "7.00%"
+    # after the column. It is ALWAYS a complete list of every change of that
+    # column, so a column changed in several tiers lists them all rather
+    # than only the first.
+    assert len(entry["rate_bp"]) == 1
+    assert entry["rate_bp"][0]["section"] == "tier"
+    assert entry["rate_bp"][0]["tier_index"] == 2
+    assert entry["rate_bp"][0]["path"] == "tiers[2].rate_bp"
+    assert entry["rate_bp"][0]["before"] == 500
+    assert entry["rate_bp"][0]["after"] == 700
+    assert entry["rate_bp"][0]["before_display"] == "5.00%"
+    assert entry["rate_bp"][0]["after_display"] == "7.00%"
 
 
 def test_added_removed_priority_changed(client, db_session):
@@ -82,8 +85,8 @@ def test_amount_returns_both_cents_and_formatted(client, db_session):
     assert cap_change["after"] == 80000
     assert cap_change["before_display"] == "500.00 元"
     assert cap_change["after_display"] == "800.00 元"
-    assert entry["cap_fen"]["before"] == 50000
-    assert entry["cap_fen"]["after"] == 80000
+    assert entry["cap_fen"][0]["before"] == 50000
+    assert entry["cap_fen"][0]["after"] == 80000
 
     removed_line = body["added"] if body["added"] else body["removed"]
     assert removed_line == []
@@ -124,11 +127,11 @@ def test_priority_change_is_reported_even_when_a_field_also_changes(client, db_s
     assert item_c["changes"][0]["after"] == 1
     assert item_c["changes"][1]["before"] == 600
     assert item_c["changes"][1]["after"] == 700
-    # Same information on the top-level column keys.
-    assert item_c["priority"]["before"] == 3
-    assert item_c["priority"]["after"] == 1
-    assert item_c["rate_bp"]["before"] == 600
-    assert item_c["rate_bp"]["after"] == 700
+    # Same information on the top-level column keys (each a complete list).
+    assert item_c["priority"][0]["before"] == 3
+    assert item_c["priority"][0]["after"] == 1
+    assert item_c["rate_bp"][0]["before"] == 600
+    assert item_c["rate_bp"][0]["after"] == 700
 
     reordered = {row["item_code"]: row for row in body["priority_changed"]}
     # Only ITEM-A is order-only, so only ITEM-A is in this bucket. The buckets
@@ -215,9 +218,10 @@ def test_tier_index_is_the_persisted_column_not_a_list_position(client, db_sessi
 def test_same_column_changed_in_two_tiers_is_never_lost(client, db_session):
     """rate_bp changed in tier 1 AND tier 2 must keep BOTH changes.
 
-    The top-level ``rate_bp`` shortcut can only carry one of them, so the
-    complete view lives in ``changes_by_path`` and ``rate_bp_all``. This is the
-    collision case that a bare ``entry[field] = change`` would silently drop.
+    The top-level ``rate_bp`` key is a complete list, so it carries BOTH of
+    them (tier 1 and tier 2) rather than only the first; ``changes_by_path``
+    is the collision-free per-path view. This is the case a bare
+    ``entry[field] = change`` would silently drop.
     """
     table = make_rule_table(db_session, "table-a")
     base = make_version(db_session, table.id, 1, "v1")
@@ -237,8 +241,9 @@ def test_same_column_changed_in_two_tiers_is_never_lost(client, db_session):
     assert entry["changes_by_path"]["tiers[2].rate_bp"]["before"] == 500
     assert entry["changes_by_path"]["tiers[2].rate_bp"]["after"] == 700
 
-    # The shortcut holds one of them and the _all list holds both, so no
-    # change is ever dropped by the convenience key.
-    assert {entry["rate_bp"]["path"], entry["rate_bp_all"][0]["path"],
-            entry["rate_bp_all"][1]["path"]} == {"tiers[1].rate_bp", "tiers[2].rate_bp"}
-    assert len(entry["rate_bp_all"]) == 2
+    # The column key lists BOTH changes in path order, so no change is ever
+    # dropped by the convenience key.
+    assert [c["path"] for c in entry["rate_bp"]] == ["tiers[1].rate_bp", "tiers[2].rate_bp"]
+    assert [c["before"] for c in entry["rate_bp"]] == [300, 500]
+    assert [c["after"] for c in entry["rate_bp"]] == [400, 700]
+    assert "rate_bp_all" not in entry

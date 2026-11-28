@@ -79,10 +79,10 @@ class ChangedLine(BaseModel):
     - ``changes_by_path`` — COMPLETE and collision-free: every change keyed by
       its unique path (``rate_bp``, ``tiers[2].rate_bp``, ...). A column changed
       in several tiers is fully represented here and nothing is overwritten.
-    - ``<column>`` — a convenience shortcut named after the rule-table column
-      (``rate_bp``, ``priority`` ...) for the common single-change case. If that
-      column changed in more than one tier, ``<column>_all`` holds every one of
-      them in path order, so the shortcut never hides a change.
+    - ``<column>`` — a convenience view named after the rule-table column
+      (``rate_bp``, ``priority`` ...) that is ALWAYS a list of every change of
+      that column in path order. A column changed in several tiers lists all
+      of them (tier 1 and tier 2), so the shortcut never hides a change.
     """
 
     model_config = ConfigDict(extra="allow")
