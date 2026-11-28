@@ -82,7 +82,14 @@ def build_diff(
         )
         impact_source = "payment_records"
 
-    impact_preview = compute_impact_preview(base_lines, target_lines, payment_records, window_days)
+    try:
+        impact_preview = compute_impact_preview(
+            base_lines, target_lines, payment_records, window_days
+        )
+    except ValueError as exc:
+        # A bad window is a domain error, never a 500: it surfaces as HTTP 422
+        # like every other invalid diff request.
+        raise DiffError(str(exc)) from exc
     impact_preview["source"] = impact_source
     if impact_source == "payment_records" and impact_preview["record_count"] >= settings.impact_max_records:
         truncated = True

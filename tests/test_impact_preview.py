@@ -121,3 +121,30 @@ def test_settings_reject_non_positive_window():
     for bad in (0, -1):
         with pytest.raises(ValidationError):
             Settings(impact_window_days=bad)
+
+
+def test_non_positive_configured_window_returns_422(client, db_session, monkeypatch):
+    """A bad configured window must surface as 422, never as a 500.
+
+    The window is read from settings, so a misconfiguration is turned into a
+    domain error by build_diff and mapped to HTTP 422 like any other invalid
+    diff request.
+    """
+    from app.commission.services import diff_service
+
+    class _BadSettings:
+        impact_window_days = 0
+        impact_batch_size = 1000
+        impact_max_records = 50000
+
+    monkeypatch.setattr(diff_service, "get_settings", lambda: _BadSettings())
+
+    table = make_rule_table(db_session, "table-a")
+    base = make_version(db_session, table.id, 1, "v1")
+    target = make_version(db_session, table.id, 2, "v2")
+    make_line(db_session, table.id, base.id, "ITEM-A", tiers=[(0, 300)])
+    make_line(db_session, table.id, target.id, "ITEM-A", tiers=[(0, 500)])
+
+    resp = client.get(DIFF_URL, params={"base": base.id, "target": target.id})
+    assert resp.status_code == 422, resp.text
+    assert "window_days" in resp.json()["detail"]
